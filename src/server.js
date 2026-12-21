@@ -37,8 +37,21 @@ app.use((req, res, next) => {
     "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; " +
     "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; " +
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  // HTML and JS/CSS/HTML of the shell: never cache. Phones hung on to an old
+  // app.js across the no-login refactor and wedged on gone endpoints, so we
+  // trade a few kilobytes of re-download for always-fresh behavior.
+  if (/\.(?:html|js|css)$/i.test(req.path) || req.path === '/' || req.path.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+  }
   next();
 });
+
+// Back-compat: a stale phone may still call the retired auth endpoints. Give
+// it a shaped JSON response instead of the SPA HTML (which failed to parse).
+app.get('/api/public-users', (_req, res) => res.json([]));
+app.get('/api/me',          (_req, res) => res.status(410).json({ error: 'no sign-in — reload the page' }));
+app.post('/api/login',      (_req, res) => res.status(410).json({ error: 'no sign-in — reload the page' }));
+app.post('/api/logout',     (_req, res) => res.json({ ok: true }));
 
 const ITEM_ID_RE = /^[a-f0-9]{32}$/i;
 const ALLOWED_IMAGE_TYPES = new Set(['Primary', 'Backdrop', 'Thumb', 'Logo', 'Banner', 'Art']);
