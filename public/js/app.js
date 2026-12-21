@@ -50,7 +50,6 @@ function go(view) {
   state.view = view;
   $body.dataset.screen = view;
   if (view === 'boot') showBoot();
-  else if (view === 'login') showLogin();
   else if (view === 'menu') showMenu();
   else if (view === 'guide') showGuide();
   else if (view === 'settings') showSettings();
@@ -74,95 +73,6 @@ function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 // ---- login (JF user picker) ------------------------------------------------
 
-async function showLogin() {
-  render('tpl-login');
-  const list = $screen.querySelector('[data-list="users"]');
-  const pw = $screen.querySelector('.pw-shell');
-  const pwInput = $screen.querySelector('.pw-input');
-  const pwError = $screen.querySelector('.pw-error');
-  pw.hidden = true;
-
-  let users = [];
-  try {
-    users = await api('/api/public-users');
-  } catch (e) {
-    list.innerHTML = `<li class="sel">Jellyfin unreachable — ${escapeHtml(e.message)}</li>`;
-    return;
-  }
-  // Always offer a manual-entry row at the bottom, in case the user has
-  // EnablePublicUserDisplay off.
-  state.auth.users = users.concat([{ Name: 'OTHER…', Id: '__other__', HasPassword: false, other: true }]);
-  state.auth.sel = 0;
-  state.auth.picking = false;
-
-  renderUserList();
-
-  pwInput.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter') { ev.preventDefault(); submitLogin(pwInput.value); }
-    else if (ev.key === 'Escape') { state.auth.picking = false; pw.hidden = true; pwInput.value = ''; }
-  });
-
-  async function submitLogin(password) {
-    pwError.hidden = true;
-    const u = state.auth.users[state.auth.sel];
-    let username = u.Name;
-    if (u.Id === '__other__') {
-      username = prompt('Jellyfin username:'); // falls back to native prompt
-      if (!username) return;
-    }
-    try {
-      const r = await api('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password: password || '' }),
-      });
-      state.auth.user = r.user;
-      go('guide');
-    } catch (e) {
-      pwError.textContent = e.message || 'login failed';
-      pwError.hidden = false;
-      pwInput.focus();
-      pwInput.select();
-    }
-  }
-
-  function renderUserList() {
-    list.innerHTML = state.auth.users.map((u, i) =>
-      `<li class="${i === state.auth.sel ? 'sel' : ''}" data-i="${i}">${escapeHtml(u.Name)}${u.HasPassword && !u.other ? ' *' : ''}</li>`
-    ).join('');
-    list.querySelectorAll('li').forEach(li => {
-      li.addEventListener('click', () => {
-        state.auth.sel = Number(li.dataset.i);
-        renderUserList();
-        pickUser();
-      });
-    });
-    const sel = list.querySelector('li.sel');
-    if (sel) sel.scrollIntoView({ block: 'nearest' });
-  }
-
-  function pickUser() {
-    const u = state.auth.users[state.auth.sel];
-    if (!u) return;
-    state.auth.picking = true;
-    if (u.HasPassword) {
-      pw.hidden = false;
-      setTimeout(() => pwInput.focus(), 0);
-    } else {
-      submitLogin('');
-    }
-  }
-
-  // Wire the remote for this view.
-  state.loginHandlers = {
-    up()   { state.auth.sel = (state.auth.sel - 1 + state.auth.users.length) % state.auth.users.length; renderUserList(); },
-    down() { state.auth.sel = (state.auth.sel + 1) % state.auth.users.length; renderUserList(); },
-    ok()   { if (!pw.hidden) submitLogin(pwInput.value); else pickUser(); },
-    back() {
-      if (!pw.hidden) { pw.hidden = true; pwInput.value = ''; state.auth.picking = false; }
-    },
-  };
-}
 
 // ---- menu ------------------------------------------------------------------
 
@@ -195,13 +105,11 @@ function showMenu() {
   };
 }
 
-async function logout() {
-  state.auth.user = null;
+// POWER / RESTART: the TV just reboots to its own splash. No sign-in to
+// return to — this is a shared feed.
+function logout() {
   state.player.channel = null;
-  // Suppress the Kids auto-login for the next boot so a different profile can
-  // sign in. The flag is session-scoped — close/reopen and auto-login returns.
-  try { sessionStorage.setItem('crtNoAuto', '1'); } catch (_) {}
-  go('login');
+  location.reload();
 }
 
 // ---- guide -----------------------------------------------------------------
@@ -640,7 +548,6 @@ function showPower() { logout(); }
 
 function activeHandlers() {
   switch (state.view) {
-    case 'login': return state.loginHandlers;
     case 'menu': return state.menuHandlers;
     case 'guide': return state.guideHandlers;
     case 'player': return state.playerHandlers;
@@ -657,7 +564,7 @@ function key(name, payload) {
   if (typeof h[name] === 'function') return h[name]();
   // Global fallbacks: MENU opens the menu, BACK on most screens leaves.
   if (name === 'menu') return go('menu');
-  if (name === 'back' && state.view !== 'login') {
+  if (name === 'back') {
     if (state.player.channel && state.view !== 'player') return go('player');
     return go('guide');
   }
