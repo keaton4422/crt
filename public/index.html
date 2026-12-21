@@ -103,7 +103,19 @@
           <div class="bump-chip">IN STEREO WHERE AVAILABLE</div>
         </div>
       </div>
-      <div class="player-tap-hint" data-el="tapHint">TAP ANYWHERE FOR GUIDE</div>
+      <!-- Minimal always-visible touch controls. Left/right stripes change
+           the channel, the center tab opens the guide, the corner opens the
+           menu. Keyboard remote still works. -->
+      <div class="player-controls" data-el="controls">
+        <button class="pc pc-ch pc-ch-up" data-key="chup" aria-label="Channel up">
+          <span class="pc-ico">▲</span><span class="pc-lbl">CH+</span>
+        </button>
+        <button class="pc pc-ch pc-ch-dn" data-key="chdown" aria-label="Channel down">
+          <span class="pc-ico">▼</span><span class="pc-lbl">CH-</span>
+        </button>
+        <button class="pc pc-guide" data-key="guide" aria-label="Guide">GUIDE</button>
+        <button class="pc pc-menu" data-key="menu" aria-label="Menu">MENU</button>
+      </div>
     </div>
   </template>
 

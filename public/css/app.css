@@ -451,11 +451,62 @@ body[data-screen="boot"] .pad { display: none; }
 .audio-cover .ac-eq i:nth-child(5) { animation-delay: .4s;   height: 60%; }
 @keyframes eq { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1); } }
 
-/* Tap-to-go-back hint on the player, fades out after a moment. */
-.player-tap-hint {
-  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
-  z-index: 7; padding: 4px 10px; font-size: clamp(11px, 1.6vh, 14px);
-  color: var(--fg-dim); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--rule);
-  opacity: 0; transition: opacity 0.4s ease;
+/* Player controls — always visible so touch users can navigate without a
+   remote. Low opacity by default; hover/tap wakes them up. The video surface
+   around and between them is tappable as a big "guide" region. */
+.player-controls {
+  position: absolute; inset: 0; z-index: 7;
+  pointer-events: none; /* only the buttons take clicks */
 }
-.player-tap-hint.show { opacity: 1; }
+.player-controls .pc {
+  position: absolute;
+  pointer-events: auto;
+  font: inherit;
+  color: var(--bug);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  letter-spacing: 1px;
+  opacity: 0.55;
+  transition: opacity .2s ease, background .2s ease, transform .1s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.player-controls .pc:hover,
+.player-controls .pc:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.6); }
+.player-controls .pc:active { transform: scale(0.95); }
+
+/* Channel stepper on the right edge, stacked. */
+.player-controls .pc-ch {
+  right: 14px;
+  width: 56px; height: 56px;
+  flex-direction: column;
+}
+.player-controls .pc-ch .pc-ico { font-size: 20px; line-height: 1; }
+.player-controls .pc-ch .pc-lbl { font-size: 11px; opacity: 0.85; }
+.player-controls .pc-ch-up { top: calc(50% - 64px); }
+.player-controls .pc-ch-dn { top: calc(50% + 8px); }
+
+/* Guide button, centered on the bottom edge. */
+.player-controls .pc-guide {
+  left: 50%; transform: translateX(-50%);
+  bottom: 14px;
+  padding: 10px 20px;
+  font-size: clamp(12px, 1.8vh, 15px);
+}
+.player-controls .pc-guide:active { transform: translateX(-50%) scale(0.95); }
+
+/* Menu in the top-left corner (small, often unused). */
+.player-controls .pc-menu {
+  top: 14px; left: 14px;
+  padding: 6px 12px;
+  font-size: 11px;
+}
+
+/* Mobile: a bit bigger tap targets. */
+@media (max-width: 820px) {
+  .player-controls .pc-ch   { width: 64px; height: 64px; }
+  .player-controls .pc-guide { padding: 14px 28px; font-size: 14px; }
+}

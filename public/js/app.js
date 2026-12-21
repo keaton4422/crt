@@ -292,17 +292,20 @@ async function showPlayer() {
   const audioCover = $screen.querySelector('[data-el="audioCover"]');
   const audioCoverTitle = $screen.querySelector('[data-el="audioCoverTitle"]');
   const audioCoverSub = $screen.querySelector('[data-el="audioCoverSub"]');
-  const tapHint = $screen.querySelector('[data-el="tapHint"]');
+  const controls = $screen.querySelector('[data-el="controls"]');
 
-  // Tap anywhere on the player (not on the bug/menu) to open the guide. On
-  // mobile this is the main way out when the pad is hidden.
-  playerRoot.addEventListener('click', (ev) => {
-    if (ev.target.closest('.player-bug, .pad, .rating-bump, .tune-card')) return;
-    go('guide');
+  // Visible always-on touch controls. Each button has a `data-key` whose name
+  // matches the keyboard-remote actions, so one handler covers both inputs.
+  controls.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-key]');
+    if (!btn) return;
+    ev.stopPropagation();
+    const name = btn.dataset.key;
+    if (name === 'guide') return go('guide');
+    if (name === 'menu') return go('menu');
+    if (name === 'chup') return chanStep(+1);
+    if (name === 'chdown') return chanStep(-1);
   });
-  // Fade in a one-time hint so users know tap exits.
-  tapHint.classList.add('show');
-  setTimeout(() => tapHint.classList.remove('show'), 2500);
 
   let currentItemId = null;
   let currentExpiresAt = 0;
