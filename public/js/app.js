@@ -19,6 +19,7 @@ const state = {
 applyTheme(state.theme);
 // Pad preference persists across reloads.
 try { if (localStorage.getItem('crtPad') === '1') document.body.classList.add('show-pad'); } catch (_) {}
+try { if (localStorage.getItem('crtEffect') === '0') document.body.classList.add('no-crt'); } catch (_) {}
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -247,20 +248,86 @@ async function showPlayer() {
   const piTitle = $screen.querySelector('[data-el="piTitle"]');
   const piSub = $screen.querySelector('[data-el="piSub"]');
 
-  // Visible always-on touch controls, now spread across .player-top (MENU,
-  // FULL) and .player-controls (CH+/CH-, GUIDE). One listener on the player
-  // root picks up every data-key, so one handler covers them all.
+  // One remote: collapsed by default. All controls (GUIDE, MENU, FULL,
+  // CH+/-) live inside it; tap the FAB to expand, tap outside or the FAB
+  // again to collapse. Any button inside also closes it once pressed, so
+  // we don't leave a panel hanging over the video.
+  const remote = $screen.querySelector('[data-el="remote"]');
+  const closeRemote = () => { if (remote) remote.dataset.remote = 'closed'; };
+  const openRemote = () => { if (remote) remote.dataset.remote = 'open'; };
   playerRoot.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-key]');
-    if (!btn) return;
+    if (!btn) {
+      // Tap outside the remote closes it.
+      if (remote && remote.dataset.remote === 'open' && !ev.target.closest('.remote')) closeRemote();
+      return;
+    }
     ev.stopPropagation();
     const name = btn.dataset.key;
-    if (name === 'guide') return go('guide');
-    if (name === 'menu') return go('menu');
+    if (name === 'remote-toggle') {
+      remote.dataset.remote = remote.dataset.remote === 'open' ? 'closed' : 'open';
+      return;
+    }
+    // The remote stays open until the user taps outside or the FAB again,
+    // so kids can hit CH+/VOL+ repeatedly without reopening.
+    if (name === 'volup') { adjustVolume(+0.1); return; }
+    if (name === 'voldown') { adjustVolume(-0.1); return; }
+    if (name === 'mute') { toggleMute(); return; }
     if (name === 'chup') return chanStep(+1);
     if (name === 'chdown') return chanStep(-1);
     if (name === 'fullscreen') return toggleFullscreen();
+    // GUIDE / MENU leave the player entirely, so the remote naturally
+    // disappears with the view change — no explicit close needed.
+    if (name === 'guide') return go('guide');
+    if (name === 'menu') return go('menu');
   });
+
+  // Restore the last volume so the kid doesn't lose it between channels.
+  try {
+    const savedVol = parseFloat(localStorage.getItem('crtVolume'));
+    if (!Number.isNaN(savedVol)) state.player.volume = Math.max(0, Math.min(1, savedVol));
+  } catch (_) {}
+  try {
+    state.player.muted = localStorage.getItem('crtMuted') === '1';
+  } catch (_) {}
+  applyAudioState();
+
+  function applyAudioState() {
+    const v = document.getElementById('video');
+    if (!v) return;
+    if (typeof state.player.volume === 'number') v.volume = state.player.volume;
+    v.muted = !!state.player.muted;
+    if (remote) remote.classList.toggle('is-muted', !!state.player.muted);
+  }
+  function adjustVolume(delta) {
+    const cur = typeof state.player.volume === 'number' ? state.player.volume : 1;
+    const next = Math.max(0, Math.min(1, Math.round((cur + delta) * 10) / 10));
+    state.player.volume = next;
+    // Nudging the volume un-mutes so kids don't get stuck silent.
+    state.player.muted = false;
+    try { localStorage.setItem('crtVolume', String(next)); } catch (_) {}
+    try { localStorage.setItem('crtMuted', '0'); } catch (_) {}
+    applyAudioState();
+    showVolumeBar(next);
+  }
+  function toggleMute() {
+    state.player.muted = !state.player.muted;
+    try { localStorage.setItem('crtMuted', state.player.muted ? '1' : '0'); } catch (_) {}
+    applyAudioState();
+  }
+  function showVolumeBar(level) {
+    let bar = playerRoot.querySelector('.vol-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'vol-bar';
+      bar.innerHTML = '<i></i>';
+      playerRoot.appendChild(bar);
+    }
+    bar.querySelector('i').style.width = Math.round(level * 100) + '%';
+    bar.classList.add('show');
+    clearTimeout(showVolumeBar._t);
+    showVolumeBar._t = setTimeout(() => bar.classList.remove('show'), 1500);
+  }
 
   let currentItemId = null;
   let currentExpiresAt = 0;
@@ -494,6 +561,7 @@ const SETTINGS_TREE = {
     head: 'SETTINGS',
     items: [
       { label: 'THEME', value: () => state.theme.toUpperCase(), act: 'cycle-theme' },
+      { label: 'CRT EFFECT', value: () => document.body.classList.contains('no-crt') ? 'OFF' : 'ON', act: 'toggle-crt' },
       { label: 'ON-SCREEN REMOTE', value: () => document.body.classList.contains('show-pad') ? 'ON' : 'OFF', act: 'toggle-pad' },
       { label: 'RESTART PLAYER', value: '', act: 'restart' },
       { label: 'BACK', value: '', act: 'back' },
@@ -547,6 +615,12 @@ function doSettingsAct() {
   if (act === 'toggle-pad') {
     document.body.classList.toggle('show-pad');
     try { localStorage.setItem('crtPad', document.body.classList.contains('show-pad') ? '1' : '0'); } catch (_) {}
+    paintSettings();
+    return;
+  }
+  if (act === 'toggle-crt') {
+    document.body.classList.toggle('no-crt');
+    try { localStorage.setItem('crtEffect', document.body.classList.contains('no-crt') ? '0' : '1'); } catch (_) {}
     paintSettings();
     return;
   }

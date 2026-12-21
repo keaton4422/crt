@@ -45,23 +45,25 @@
         <li data-act="settings">SETTINGS</li>
         <li data-act="back">BACK TO TV</li>
       </ul>
-      <div class="footer-bar">UP/DOWN SELECT &nbsp;&nbsp; OK CHOOSE &nbsp;&nbsp; BACK EXIT</div>
     </div>
   </template>
 
   <template id="tpl-guide">
     <div class="guide-shell">
       <div class="guide-head">
-        <span class="guide-title">PROGRAM GUIDE</span>
         <span class="guide-brand"><span class="brand-bars"><i></i><i></i><i></i></span>CRT</span>
-      </div>
-      <div class="guide-subhead">
-        <button class="chip" data-key="menu" aria-label="Menu">MENU</button>
-        <button class="chip" data-key="fullscreen" aria-label="Fullscreen">FULL</button>
+        <span class="guide-title">PROGRAM GUIDE</span>
+        <span class="guide-head-chips">
+          <button class="chip chip-icon" data-key="menu" aria-label="Menu" title="Menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
+          </button>
+          <button class="chip chip-icon" data-key="fullscreen" aria-label="Fullscreen" title="Fullscreen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          </button>
+        </span>
       </div>
       <div class="guide-cols"><span>CH</span><span>CHANNEL</span><span>NOW PLAYING</span></div>
       <ol class="guide-list" data-list="guide"></ol>
-      <div class="footer-bar">UP/DOWN SELECT &nbsp;&nbsp; OK TUNE &nbsp;&nbsp; BACK EXIT</div>
     </div>
   </template>
 
@@ -77,16 +79,8 @@
           <div class="ac-eq"><i></i><i></i><i></i><i></i><i></i></div>
         </div>
       </div>
-      <!-- Top band: the branded channel bug on the right, control chips on
-           the left. Kept in one row so touch controls aren't scattered. -->
-      <div class="player-top">
-        <span class="player-chips">
-          <button class="chip" data-key="guide" aria-label="Guide">GUIDE</button>
-          <button class="chip" data-key="menu" aria-label="Menu">MENU</button>
-          <button class="chip" data-key="fullscreen" aria-label="Fullscreen">FULL</button>
-        </span>
-        <div class="player-bug" data-el="bug"><span class="brand-bars"><i></i><i></i><i></i></span><b data-el="bugnum"></b><span class="bug-rating" data-el="bugrating"></span></div>
-      </div>
+      <!-- Channel bug in the corner, like a real TV. -->
+      <div class="player-bug" data-el="bug"><span class="brand-bars"><i></i><i></i><i></i></span><b data-el="bugnum"></b><span class="bug-rating" data-el="bugrating"></span></div>
       <!-- Portrait-only info strip in the top black band. -->
       <div class="player-info-strip">
         <div class="pi-title" data-el="piTitle"></div>
@@ -99,15 +93,62 @@
           <div class="tune-now" data-el="tuneTitle"></div>
         </div>
       </div>
-      <!-- Minimal always-visible touch controls. Left/right stripes change
-           the channel, the center tab opens the guide, the corner opens the
-           menu. Keyboard remote still works. -->
-      <div class="player-controls" data-el="controls">
-        <button class="pc pc-ch pc-ch-up" data-key="chup" aria-label="Channel up">
-          <span class="pc-ico">▲</span><span class="pc-lbl">CH+</span>
-        </button>
-        <button class="pc pc-ch pc-ch-dn" data-key="chdown" aria-label="Channel down">
-          <span class="pc-ico">▼</span><span class="pc-lbl">CH-</span>
+      <!-- One cute CRT-style remote in the bottom-right. Tap the icon, the
+           whole remote opens. Big icons + labels so kids can read them.
+           Close by tapping outside or the REMOTE icon again. -->
+      <div class="remote" data-remote="closed" data-el="remote">
+        <div class="remote-panel" aria-hidden="true">
+          <div class="remote-brand"><span class="brand-bars"><i></i><i></i><i></i></span><b>CRT</b></div>
+          <div class="remote-pad">
+            <div class="remote-col remote-col-ch">
+              <div class="remote-lbl">CH</div>
+              <button class="rk rk-up" data-key="chup" aria-label="Channel up" title="Channel up">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-7 6 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+              </button>
+              <button class="rk rk-dn" data-key="chdown" aria-label="Channel down" title="Channel down">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 7 6-7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+              </button>
+            </div>
+            <div class="remote-col remote-col-vol">
+              <div class="remote-lbl">VOL</div>
+              <button class="rk rk-up" data-key="volup" aria-label="Volume up" title="Volume up">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-7 6 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+              </button>
+              <button class="rk rk-dn" data-key="voldown" aria-label="Volume down" title="Volume down">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 7 6-7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+              </button>
+            </div>
+          </div>
+          <button class="rk rk-wide rk-mute" data-key="mute" aria-label="Mute" title="Mute">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/><path class="mute-x" d="M17 9l4 6M21 9l-4 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path class="mute-waves" d="M17 10c1.3 1.3 1.3 2.7 0 4M20 7c2.7 2.7 2.7 7.3 0 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" style="display:none"/></svg>
+            <span>MUTE</span>
+          </button>
+          <div class="remote-row">
+            <button class="rk rk-flat" data-key="guide" aria-label="Guide" title="Guide">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3 10h18M3 15h18M9 4v16" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+              <span>GUIDE</span>
+            </button>
+            <button class="rk rk-flat" data-key="menu" aria-label="Menu" title="Menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
+              <span>MENU</span>
+            </button>
+            <button class="rk rk-flat" data-key="fullscreen" aria-label="Fullscreen" title="Fullscreen">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+              <span>FULL</span>
+            </button>
+          </div>
+        </div>
+        <button class="remote-fab" data-key="remote-toggle" aria-label="Open remote" title="Remote">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="7" y="2" width="10" height="20" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/>
+            <circle cx="12" cy="6.5" r="1.2" fill="currentColor"/>
+            <circle cx="10" cy="11" r="0.9" fill="currentColor"/>
+            <circle cx="14" cy="11" r="0.9" fill="currentColor"/>
+            <circle cx="10" cy="14.5" r="0.9" fill="currentColor"/>
+            <circle cx="14" cy="14.5" r="0.9" fill="currentColor"/>
+            <circle cx="10" cy="18" r="0.9" fill="currentColor"/>
+            <circle cx="14" cy="18" r="0.9" fill="currentColor"/>
+          </svg>
         </button>
       </div>
     </div>
@@ -117,7 +158,6 @@
     <div class="menu-shell">
       <div class="menu-head"><span data-el="head">SETTINGS</span></div>
       <ul class="menu-list" data-list="settings"></ul>
-      <div class="footer-bar">UP/DOWN SELECT &nbsp;&nbsp; OK CHOOSE &nbsp;&nbsp; BACK EXIT</div>
     </div>
   </template>
 
@@ -125,7 +165,6 @@
     <div class="menu-shell">
       <div class="menu-head"><span data-el="head">NOTICE</span></div>
       <div class="notice" data-el="msg"></div>
-      <div class="footer-bar">BACK TO EXIT</div>
     </div>
   </template>
 
