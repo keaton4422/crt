@@ -81,7 +81,12 @@ async function resolveChannels(jf, user, token) {
 
 async function populatePlaylists(jf, user, token, channels) {
   const out = [];
+  const curMonth = new Date().getMonth() + 1; // 1..12
   for (const ch of channels) {
+    // Seasonal gate: if the config pins the channel to certain months, hide it
+    // the rest of the year. Used for e.g. the two Christmas channels in Dec.
+    if (Array.isArray(ch.activeMonths) && !ch.activeMonths.includes(curMonth)) continue;
+
     const libId = ch.resolvedLibraryId || (ch.source && ch.source.libraryId);
     let items = [];
     if (libId) {
@@ -92,6 +97,16 @@ async function populatePlaylists(jf, user, token, channels) {
     if ((!items || !items.length) && ch.source && Array.isArray(ch.source.items)) {
       items = ch.source.items.map(id => ({ Id: id, Name: id }));
     }
+    // Keyword filter on item name — used by the Christmas channels to pull
+    // the holiday titles out of a general Movies library.
+    if (ch.source && Array.isArray(ch.source.titleIncludes) && ch.source.titleIncludes.length) {
+      const needles = ch.source.titleIncludes.map(s => String(s).toLowerCase());
+      items = items.filter(it => {
+        const n = String(it.Name || '').toLowerCase();
+        return needles.some(ndl => n.includes(ndl));
+      });
+    }
+
     const { playlist, totalSec } = buildPlaylist(ch, items);
     out.push({
       number: Number(ch.number),
@@ -100,11 +115,17 @@ async function populatePlaylists(jf, user, token, channels) {
       order: ch.order,
       libraryId: libId,
       libraryName: ch.resolvedLibraryName || (ch.source && ch.source.library) || ch.name,
+      pinnedTop: !!ch.pinnedTop,
       playlist,
       totalSec,
     });
   }
-  out.sort((a, b) => a.number - b.number);
+  // pinnedTop channels float to the top of the guide regardless of number,
+  // then everything else sorts by channel number.
+  out.sort((a, b) => {
+    if (a.pinnedTop !== b.pinnedTop) return a.pinnedTop ? -1 : 1;
+    return a.number - b.number;
+  });
   return out;
 }
 

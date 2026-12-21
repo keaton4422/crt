@@ -232,18 +232,8 @@ async function showPlayer() {
     const inFs = d.fullscreenElement || d.webkitFullscreenElement;
     if (inFs) {
       (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-    } else if (el.requestFullscreen) {
-      el.requestFullscreen().catch(() => {
-        // iOS Safari on iPhone only lets <video> go fullscreen, not the page.
-        const v = document.getElementById('video');
-        if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
-      });
-    } else if (el.webkitRequestFullscreen) {
-      el.webkitRequestFullscreen();
     } else {
-      // iPhone Safari fallback: native video fullscreen.
-      const v = document.getElementById('video');
-      if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+      (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
     }
   }
 

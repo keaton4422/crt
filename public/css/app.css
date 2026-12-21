@@ -119,49 +119,11 @@ body {
   .menu-shell, .guide-shell { padding: clamp(10px, 2vh, 20px) 14px; }
   .menu-head, .guide-head { font-size: clamp(18px, 3.5vh, 28px); }
 
-  /* Guide: stack one line per row instead of a 3-column grid. The grid
-     made every word wrap into its own column on narrow screens. */
-  .guide-cols { display: none; }
   .guide-list { font-size: clamp(14px, 2vh, 17px); overflow-x: hidden; }
-  .guide-list li {
-    display: block;
-    padding: 10px 12px;
-    line-height: 1.25;
-    overflow: hidden; /* no sideways drift from a long title */
-  }
-  .guide-list .ch-num {
-    display: inline-block;
-    min-width: 2.2em;
-    font-weight: 700;
-    margin-right: 8px;
-  }
-  .guide-list .ch-name {
-    display: inline;
-    font-weight: 700;
-    opacity: 0.9;
-    margin-right: 6px;
-  }
-  .guide-list .ch-now {
-    display: block;
-    margin-top: 4px;
-    margin-left: calc(2.2em + 8px);
-    min-width: 0;
-  }
-  /* One line for the title, one for Next:, both ellipsized. Keeps every
-     row the same height so the list doesn't jitter when a long title lands. */
-  .guide-list .ch-title,
-  .guide-list .ch-next {
-    display: block;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-  }
-  .guide-list .ch-next { opacity: 0.72; margin-top: 2px; font-size: 0.9em; }
 }
 
-/* Desktop + tablet: same ellipsize rule so very long titles never blow out
-   the row's third column. */
+/* Title and Next: in the right-hand cell stay single-line with ellipsis so
+   long names don't blow out row widths — but no row padding override. */
 .guide-list .ch-title,
 .guide-list .ch-next {
   display: block;
@@ -169,9 +131,10 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+  min-width: 0;
 }
 .guide-list .ch-next { opacity: 0.72; margin-top: 2px; font-size: 0.9em; }
-.guide-list li { overflow: hidden; }
+.guide-list .ch-now { min-width: 0; }
 
 /* Clamp the portrait player info strip too, so a long title doesn't collide
    with the big centered tuning overlay. */
