@@ -43,9 +43,12 @@ app.use((req, res, next) => {
     "img-src 'self' blob: data:; " +
     "media-src 'self' blob:; " +
     "style-src 'self' 'unsafe-inline'; " +
-    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com; " +
-    "connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com; " +
-    "frame-src 'self' https://challenges.cloudflare.com; " +
+    // Google Cast SDK scripts load from gstatic.com (sender + receiver), and
+    // the sender opens a device-discovery socket via connect-src. The cast
+    // framework also drops a hidden iframe for the sender picker UI.
+    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com https://www.gstatic.com https://www.google.com; " +
+    "connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com https://www.gstatic.com https://www.google.com; " +
+    "frame-src 'self' https://challenges.cloudflare.com https://www.gstatic.com https://www.google.com; " +
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   // HTML and JS/CSS/HTML of the shell: never cache. Phones hung on to an old
   // app.js across the no-login refactor and wedged on gone endpoints, so we
