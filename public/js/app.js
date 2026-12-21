@@ -337,6 +337,10 @@ async function showPlayer() {
   let currentItemId = null;
   let currentExpiresAt = 0;
   let loadInFlight = false;
+  // Guards the self-inflicted 'error' event that fires when chanStep blanks
+  // the video source, and anything else that fires during the debounce
+  // window. Mirrored on state so chanStep (outside this closure) can set it.
+  const switching = () => state.player.switching === true;
   // iOS blocks autoplay with sound. If the first play() rejects, retry muted
   // and surface a one-tap "sound on" hint.
   function setAudioMode(isAudio, item) {
@@ -400,6 +404,7 @@ async function showPlayer() {
 
   async function load(initial, attempts) {
     if (loadInFlight) return;
+    if (switching() && !initial) return;
     loadInFlight = true;
     try {
       const tune = await fetchNow();
@@ -443,20 +448,23 @@ async function showPlayer() {
   // fire 'ended' (direct-play, bad duration, network blip, etc.).
   clearInterval(state.player.poll);
   state.player.poll = setInterval(() => {
-    if (state.view !== 'player') return;
+    if (state.view !== 'player' || switching()) return;
     if (Date.now() + 500 > currentExpiresAt) load(false);
   }, 5000);
 
   // Also react to the natural end of a file. Null the item id first so load()
   // treats whatever the server returns as a fresh tune — otherwise an item
   // that ends slightly early (transcode truncation) would match sameItem and
-  // leave us parked on a dead stream.
+  // leave us parked on a dead stream. Both handlers no-op while a channel
+  // change is in flight; chanStep intentionally drops the src to kill audio.
   video.addEventListener('ended', () => {
+    if (switching() || state.view !== 'player') return;
     currentItemId = null;
     currentExpiresAt = 0;
     load(false);
   });
   video.addEventListener('error', () => setTimeout(() => {
+    if (switching() || state.view !== 'player') return;
     currentItemId = null;
     currentExpiresAt = 0;
     load(false);
@@ -496,7 +504,11 @@ function chanStep(dir) {
   state.player.channel = next.number;
   state.guide.sel = chans.indexOf(next);
 
-  // Pause the current video RIGHT NOW so a fast CH+ CH+ CH+ doesn't leave
+  // Mark switching so the current player's event handlers ignore the self-
+  // inflicted error/ended fired by blanking the video src.
+  state.player.switching = true;
+
+  // Pause the current video RIGHT NOW so fast CH+ CH+ CH+ doesn't leave
   // overlapping audio from half-loaded streams — each tap kills the previous
   // source cold, then we debounce the actual re-tune.
   const v = document.getElementById('video');
@@ -510,6 +522,7 @@ function chanStep(dir) {
   clearTimeout(state.player.stepTimer);
   state.player.stepTimer = setTimeout(() => {
     state.player.stepTimer = null;
+    state.player.switching = false;
     showPlayer();
   }, 450);
 }
