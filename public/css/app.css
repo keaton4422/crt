@@ -381,7 +381,10 @@ body[data-screen="player"] .player-info-strip { display: block; }
 }
 
 .player-bug {
-  position: absolute; right: 12px; top: 12px; z-index: 4;
+  position: absolute;
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  z-index: 4;
   padding: 2px 8px;
   background: rgba(0, 0, 0, 0.45);
   color: var(--bug);
@@ -545,22 +548,21 @@ body[data-screen="boot"] .pad { display: none; }
    over the video. A single small FAB opens a panel of icon buttons; tapping
    outside the remote (or the FAB again) closes it. */
 .remote {
-  /* Fixed so it stays anchored to the viewport even when the player goes
-     fullscreen. The large bottom floor keeps the FAB above Brave / Chrome
-     mobile's bottom nav bar, which position:fixed happily hides under. */
+  /* Thumb-reachable mid-right. Fixed so it stays anchored to the viewport
+     even when the player goes fullscreen. The panel opens to the LEFT of
+     the FAB so it has room on narrow screens and never reaches the edges. */
   position: fixed;
   right: max(calc(env(safe-area-inset-right, 0px) + 14px), 16px);
-  bottom: max(calc(env(safe-area-inset-bottom, 0px) + 20px), 80px);
+  top: 50%;
+  transform: translateY(-50%);
   z-index: 2147483000;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
   pointer-events: none;
-  /* Use dvh (dynamic viewport) when supported so the panel accounts for the
-     visible viewport, not the one hidden behind mobile browser chrome. */
-  max-height: calc(100vh - 100px);
-  max-height: calc(100dvh - 100px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
 }
 .remote > * { pointer-events: auto; }
 .remote-fab {
@@ -600,18 +602,18 @@ body[data-screen="boot"] .pad { display: none; }
     0 12px 28px rgba(0, 0, 0, 0.65),
     inset 0 1px 0 color-mix(in oklab, var(--fg) 20%, transparent);
   color: var(--fg);
-  transform-origin: bottom right;
+  transform-origin: right center;
   transition: opacity 180ms ease, transform 180ms ease;
   overflow: hidden;
 }
 .remote[data-remote="closed"] .remote-panel {
   opacity: 0;
-  transform: scale(0.72) translate(20px, 20px);
+  transform: scale(0.75) translateX(16px);
   pointer-events: none;
 }
 .remote[data-remote="open"] .remote-panel {
   opacity: 1;
-  transform: scale(1) translate(0, 0);
+  transform: scale(1) translateX(0);
 }
 .remote-brand {
   display: flex; align-items: center; justify-content: center; gap: 5px;

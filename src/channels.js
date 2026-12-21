@@ -106,6 +106,16 @@ async function populatePlaylists(jf, user, token, channels) {
         return needles.some(ndl => n.includes(ndl));
       });
     }
+    // Series filter — used by the per-show channels on the Admin feed. An
+    // episode item's own Name is just the episode title; its series is in
+    // SeriesName, so dedicated show channels filter on that.
+    if (ch.source && Array.isArray(ch.source.seriesIncludes) && ch.source.seriesIncludes.length) {
+      const needles = ch.source.seriesIncludes.map(s => String(s).toLowerCase());
+      items = items.filter(it => {
+        const s = String(it.SeriesName || '').toLowerCase();
+        return needles.some(ndl => s === ndl || s.includes(ndl));
+      });
+    }
 
     const { playlist, totalSec } = buildPlaylist(ch, items);
     out.push({

@@ -97,7 +97,7 @@ export class JellyfinClient {
   // AudioBook land here too — a <video> element plays them as audio-only, so
   // the Family Books library becomes a listen-while-you-wait channel.
   async libraryItems(userId, parentId, token, deviceId) {
-    const fields = 'Overview,PremiereDate,ProductionYear,RunTimeTicks,OfficialRating,ParentIndexNumber,IndexNumber,AlbumArtist,Album';
+    const fields = 'Overview,PremiereDate,ProductionYear,RunTimeTicks,OfficialRating,ParentIndexNumber,IndexNumber,AlbumArtist,Album,SeriesName';
     const url = `/Users/${userId}/Items?ParentId=${encodeURIComponent(parentId)}` +
                 `&IncludeItemTypes=Movie,Episode,Video,MusicVideo,Audio,AudioBook` +
                 `&Recursive=true&Fields=${fields}&EnableUserData=false&EnableImages=false` +
