@@ -376,6 +376,13 @@ body[data-screen="player"] .player-info-strip { display: block; }
 }
 .player-bug.show { opacity: 1; }
 .player-bug b { font-style: normal; font-weight: 700; margin-left: 4px; }
+.bug-rating {
+  margin-left: 8px; padding: 1px 6px;
+  font-size: 10px; letter-spacing: 1px;
+  border: 1px solid currentColor; border-radius: 3px;
+  opacity: 0.85;
+}
+.bug-rating:empty { display: none; }
 
 .player-overlay {
   position: absolute; inset: 0; z-index: 5;
@@ -397,21 +404,6 @@ body[data-screen="player"] .player-info-strip { display: block; }
 .tune-ch  { font-weight: 700; }
 .tune-name { text-transform: uppercase; opacity: 0.85; }
 .tune-now { font-size: clamp(14px, 2.4vh, 22px); margin-top: 2px; opacity: 0.9; }
-
-.rating-bump {
-  position: absolute; inset: 0; z-index: 6;
-  display: grid; place-items: center; text-align: center;
-  background: linear-gradient(180deg, #0a1aa6 0%, #06126b 100%);
-  color: #fff;
-  padding: 10vh 6vw;
-}
-.theme-monochrome .rating-bump { background: #0a0a0a; }
-.theme-matrix     .rating-bump { background: #00130a; color: #baffcf; }
-.theme-synthwave  .rating-bump { background: #11003b; color: #ffd2f7; }
-.bump-top { font-size: clamp(14px, 2.2vh, 22px); letter-spacing: 6px; opacity: 0.9; }
-.bump-rating { font-size: clamp(60px, 14vh, 160px); font-weight: 700; margin: 10px 0; letter-spacing: 6px; }
-.bump-side { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-.bump-chip { border: 1px solid currentColor; padding: 4px 8px; font-size: clamp(12px, 1.8vh, 16px); letter-spacing: 1px; }
 
 /* ---- notice --------------------------------------------------------------- */
 

@@ -53,7 +53,7 @@
         <li data-act="channel-settings">CHANNEL SETTINGS</li>
         <li data-act="settings">SETTINGS</li>
         <li data-act="drive">VIDEO DRIVE</li>
-        <li data-act="power">POWER</li>
+        <li data-act="power">SWITCH USER</li>
         <li data-act="back">BACK TO TV</li>
       </ul>
       <div class="footer-bar">UP/DOWN SELECT &nbsp;&nbsp; OK CHOOSE &nbsp;&nbsp; BACK EXIT</div>
@@ -85,7 +85,7 @@
         </div>
       </div>
       <!-- Channel bug (brief or persistent, per config). -->
-      <div class="player-bug" data-el="bug"><span class="brand-bars"><i></i><i></i><i></i></span><b data-el="bugnum"></b></div>
+      <div class="player-bug" data-el="bug"><span class="brand-bars"><i></i><i></i><i></i></span><b data-el="bugnum"></b><span class="bug-rating" data-el="bugrating"></span></div>
       <!-- Portrait-only info strip in the top black band. -->
       <div class="player-info-strip">
         <div class="pi-title" data-el="piTitle"></div>
@@ -96,16 +96,6 @@
         <div class="tune-card">
           <div class="tune-row"><span class="tune-ch" data-el="tuneNum"></span><span class="tune-name" data-el="tuneName"></span></div>
           <div class="tune-now" data-el="tuneTitle"></div>
-        </div>
-      </div>
-      <!-- Classic "THE FOLLOWING PROGRAM IS RATED ___" bump. Appears briefly
-           at every tune-in (not between items — that would be too much). -->
-      <div class="rating-bump" data-el="bump" hidden>
-        <div class="bump-top">THE FOLLOWING PROGRAM IS RATED</div>
-        <div class="bump-rating"><span data-el="bumpRating">TV-PG</span></div>
-        <div class="bump-side">
-          <div class="bump-chip">CC &nbsp;CLOSED CAPTIONED</div>
-          <div class="bump-chip">IN STEREO WHERE AVAILABLE</div>
         </div>
       </div>
       <!-- Minimal always-visible touch controls. Left/right stripes change

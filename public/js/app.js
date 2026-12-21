@@ -12,7 +12,7 @@ const state = {
   guide: { channels: [], sel: 0 },
   auth: { users: [], sel: 0, user: null, picking: false },
   settings: { stack: [] },
-  player: { channel: null, overlayTimer: null, bugTimer: null, bumpTimer: null, poll: null },
+  player: { channel: null, overlayTimer: null, bugTimer: null, poll: null, stepTimer: null },
   theme: localStorage.getItem('crtTheme') || 'classic',
 };
 
@@ -309,12 +309,11 @@ async function showPlayer() {
   const video = $screen.querySelector('#video');
   const bug = $screen.querySelector('[data-el="bug"]');
   const bugNum = $screen.querySelector('[data-el="bugnum"]');
+  const bugRating = $screen.querySelector('[data-el="bugrating"]');
   const overlay = $screen.querySelector('[data-el="overlay"]');
   const tuneNum = $screen.querySelector('[data-el="tuneNum"]');
   const tuneName = $screen.querySelector('[data-el="tuneName"]');
   const tuneTitle = $screen.querySelector('[data-el="tuneTitle"]');
-  const bump = $screen.querySelector('[data-el="bump"]');
-  const bumpRating = $screen.querySelector('[data-el="bumpRating"]');
   const audioCover = $screen.querySelector('[data-el="audioCover"]');
   const audioCoverTitle = $screen.querySelector('[data-el="audioCoverTitle"]');
   const audioCoverSub = $screen.querySelector('[data-el="audioCoverSub"]');
@@ -376,13 +375,6 @@ async function showPlayer() {
     state.player.bugTimer = setTimeout(() => bug.classList.remove('show'), 5000);
   }
 
-  function showBump(rating) {
-    bumpRating.textContent = rating || 'TV-PG';
-    bump.hidden = false;
-    clearTimeout(state.player.bumpTimer);
-    state.player.bumpTimer = setTimeout(() => { bump.hidden = true; }, 2000);
-  }
-
   async function tryPlay() {
     try {
       await video.play();
@@ -432,7 +424,7 @@ async function showPlayer() {
         video.load();
         await tryPlay();
         showTuneOverlay(tune);
-        if (initial) showBump(tune.item.rating);
+        bugRating.textContent = tune.item.rating || '';
       }
       // Always keep the portrait info strip current, even on same-item
       // refreshes — it's how a phone user sees "what's on".
@@ -455,9 +447,20 @@ async function showPlayer() {
     if (Date.now() + 500 > currentExpiresAt) load(false);
   }, 5000);
 
-  // Also react to the natural end of a file.
-  video.addEventListener('ended', () => load(false));
-  video.addEventListener('error', () => setTimeout(() => load(false), 2000));
+  // Also react to the natural end of a file. Null the item id first so load()
+  // treats whatever the server returns as a fresh tune — otherwise an item
+  // that ends slightly early (transcode truncation) would match sameItem and
+  // leave us parked on a dead stream.
+  video.addEventListener('ended', () => {
+    currentItemId = null;
+    currentExpiresAt = 0;
+    load(false);
+  });
+  video.addEventListener('error', () => setTimeout(() => {
+    currentItemId = null;
+    currentExpiresAt = 0;
+    load(false);
+  }, 2000));
 
   state.playerHandlers = {
     up()   { chanStep(+1); },
@@ -492,8 +495,23 @@ function chanStep(dir) {
   const next = chans[((idx >= 0 ? idx : 0) + dir + chans.length) % chans.length];
   state.player.channel = next.number;
   state.guide.sel = chans.indexOf(next);
-  // Reload the player view; it will re-pull "now" and show the tuning overlay.
-  showPlayer();
+
+  // Pause the current video RIGHT NOW so a fast CH+ CH+ CH+ doesn't leave
+  // overlapping audio from half-loaded streams — each tap kills the previous
+  // source cold, then we debounce the actual re-tune.
+  const v = document.getElementById('video');
+  if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {} }
+
+  // Live-update the channel bug so taps feel instant even while we debounce.
+  const bugNum = document.querySelector('[data-el="bugnum"]');
+  if (bugNum) bugNum.textContent = String(next.number).padStart(2, '0');
+
+  // Debounce the real showPlayer call — only the final destination tunes in.
+  clearTimeout(state.player.stepTimer);
+  state.player.stepTimer = setTimeout(() => {
+    state.player.stepTimer = null;
+    showPlayer();
+  }, 450);
 }
 
 // ---- settings tree ---------------------------------------------------------
@@ -502,39 +520,9 @@ const SETTINGS_TREE = {
   root: {
     head: 'SETTINGS',
     items: [
-      { label: 'SOUND', value: '', act: 'sub:sound' },
-      { label: 'SCREEN', value: '', act: 'sub:screen' },
-      { label: 'THEME', value: () => state.theme.toUpperCase(), act: 'sub:theme' },
+      { label: 'THEME', value: () => state.theme.toUpperCase(), act: 'cycle-theme' },
       { label: 'ON-SCREEN REMOTE', value: () => document.body.classList.contains('show-pad') ? 'ON' : 'OFF', act: 'toggle-pad' },
       { label: 'RESTART PLAYER', value: '', act: 'restart' },
-      { label: 'FACTORY RESET', value: '', act: 'reset' },
-      { label: 'POWER', value: '', act: 'power' },
-      { label: 'BACK', value: '', act: 'back' },
-    ],
-  },
-  screen: {
-    head: 'SCREEN',
-    items: [
-      { label: 'PICTURE', value: '640x480 • 60.000000Hz' },
-      { label: 'TV SHAPE', value: '4:3' },
-      { label: 'SCREEN FIT', value: 'STANDARD MARGINS' },
-      { label: 'RESOLUTION', value: 'AUTOMATIC' },
-      { label: 'BACK', value: '', act: 'back' },
-    ],
-  },
-  sound: {
-    head: 'SOUND',
-    items: [
-      { label: 'VOLUME', value: 'FIXED' },
-      { label: 'EQUALIZER', value: 'FLAT' },
-      { label: 'MUTE ON TUNE', value: 'OFF' },
-      { label: 'BACK', value: '', act: 'back' },
-    ],
-  },
-  theme: {
-    head: 'THEME',
-    items: [
-      { label: 'DISPLAY THEME', value: () => state.theme.toUpperCase(), act: 'cycle-theme' },
       { label: 'BACK', value: '', act: 'back' },
     ],
   },
