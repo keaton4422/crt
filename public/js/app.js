@@ -53,8 +53,6 @@ function go(view) {
   else if (view === 'menu') showMenu();
   else if (view === 'guide') showGuide();
   else if (view === 'settings') showSettings();
-  else if (view === 'channel-settings') showChannelSettings();
-  else if (view === 'drive') showDrive();
   else if (view === 'player') showPlayer();
   else if (view === 'power') showPower();
 }
@@ -92,8 +90,6 @@ function showMenu() {
   function choose(act) {
     if (act === 'guide') go('guide');
     else if (act === 'settings') go('settings');
-    else if (act === 'channel-settings') go('channel-settings');
-    else if (act === 'drive') go('drive');
     else if (act === 'back') go('player');
   }
   const N = list.querySelectorAll('li').length;
@@ -173,11 +169,20 @@ async function showGuide() {
     up()   { state.guide.sel = (state.guide.sel - 1 + channels.length) % channels.length; paint(); },
     down() { state.guide.sel = (state.guide.sel + 1) % channels.length; paint(); },
     ok()   { tune(channels[state.guide.sel].number); },
+    menu() { go('menu'); },
     back() {
       if (state.player.channel) go('player');
       else go('menu');
     },
   };
+
+  const gc = $screen.querySelector('.guide-controls');
+  if (gc) gc.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-key]');
+    if (!btn) return;
+    ev.stopPropagation();
+    key(btn.dataset.key);
+  });
 }
 
 // ---- player ----------------------------------------------------------------
@@ -552,26 +557,6 @@ function cycleTheme(dir) {
   applyTheme(THEMES[n]);
 }
 
-function showChannelSettings() {
-  render('tpl-notice');
-  $screen.querySelector('[data-el="head"]').textContent = 'CHANNEL SETTINGS';
-  $screen.querySelector('[data-el="msg"]').textContent =
-    'Edit /opt/crt/config/channels.json on the server.\n\n' +
-    'Each channel: number, name, source: {library: "Family Movies"}, order: "az" | "random" | "fixed", epochIso.\n' +
-    'Delete channels.json to regenerate from your Jellyfin libraries.\n\n' +
-    'In-UI editor: coming soon.';
-  state.noticeHandlers = { back() { go('menu'); }, ok() { go('menu'); } };
-}
-
-function showDrive() {
-  render('tpl-notice');
-  $screen.querySelector('[data-el="head"]').textContent = 'VIDEO DRIVE';
-  $screen.querySelector('[data-el="msg"]').textContent =
-    'Your video drive is the Jellyfin server at this network.\n' +
-    'Signed in as: ' + (state.auth.user ? state.auth.user.Name : '—');
-  state.noticeHandlers = { back() { go('menu'); }, ok() { go('menu'); } };
-}
-
 function showPower() { logout(); }
 
 // ---- input routing (one keyboard + touch pad handler) ----------------------
@@ -582,8 +567,6 @@ function activeHandlers() {
     case 'guide': return state.guideHandlers;
     case 'player': return state.playerHandlers;
     case 'settings': return state.settingsHandlers;
-    case 'channel-settings':
-    case 'drive': return state.noticeHandlers;
     default: return {};
   }
 }

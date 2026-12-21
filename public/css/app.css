@@ -578,10 +578,36 @@ body[data-screen="boot"] .pad { display: none; }
 }
 
 .player-controls .pc-full {
-  top: 14px; right: 14px;
+  /* Top band is the channel bug's zone (far right) — park FULL just below it
+     on the right edge so they don't overlap. */
+  top: 62px; right: 14px;
   padding: 6px 12px;
   font-size: 11px;
 }
+
+/* Floating MENU + BACK chips on the guide screen, same style as player's. */
+.guide-controls {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  gap: 8px;
+  z-index: 5;
+}
+.guide-controls .pc {
+  background: rgba(0, 0, 0, 0.45);
+  border: 2px solid var(--fg);
+  color: var(--fg);
+  font: 700 11px/1 var(--mono);
+  letter-spacing: 0.08em;
+  padding: 6px 12px;
+  border-radius: 4px;
+  opacity: 0.85;
+  cursor: pointer;
+}
+.guide-controls .pc:hover,
+.guide-controls .pc:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.6); }
+.guide-controls .pc:active { transform: scale(0.95); }
 
 /* Mobile: a bit bigger tap targets. */
 @media (max-width: 820px) {
