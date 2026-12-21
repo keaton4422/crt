@@ -216,8 +216,14 @@ app.get('/stream/:itemId/*', async (req, res) => {
       const start = Math.max(0, Number(req.query.t) || 0);
       target = jf.streamHlsManifestUrl(req.params.itemId, service.token, start);
     } else {
+      // Segment request: Jellyfin treats StartTimeTicks as a manifest-only
+      // parameter and errors with "StartTimeTicks is not allowed" when it
+      // rides along on a segment URL. The transcoder already knows the
+      // offset from the manifest request; strip anything that would
+      // confuse it, then forward the rest.
       const qs = new URLSearchParams(req.query);
       qs.delete('t');
+      qs.delete('StartTimeTicks');
       target = jf.proxyVideoUrl(req.params.itemId, subpath, qs.toString(), service.token);
     }
     await pipeUpstream(req, res, target, ac);
