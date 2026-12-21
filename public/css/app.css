@@ -686,6 +686,16 @@ body[data-screen="boot"] .pad { display: none; }
   background: color-mix(in oklab, var(--fg) 14%, transparent);
   border-color: color-mix(in oklab, var(--fg) 60%, transparent);
 }
+/* Cast button — hidden by default (JS unhides when a receiver appears),
+   highlighted while a cast session is active. */
+.rk-cast {
+  background: color-mix(in oklab, var(--fg) 12%, transparent);
+  border-color: color-mix(in oklab, var(--fg) 55%, transparent);
+}
+.rk-cast.on {
+  background: color-mix(in oklab, var(--fg) 40%, transparent);
+  border-color: var(--fg);
+}
 .remote.is-muted .rk-mute {
   background: color-mix(in oklab, var(--fg) 30%, transparent);
   border-color: var(--fg);

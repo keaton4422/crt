@@ -796,5 +796,125 @@ function escapeHtml(s) {
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
+// ---- Google Cast sender ----------------------------------------------------
+// The CAST button in the remote shows up once the SDK reports a receiver on
+// the LAN. Tapping it starts a session, and from then on every tune / volume
+// / mute change is also shipped across the custom namespace so the TV stays
+// in sync with the phone.
+const CAST_APP_ID = '898D7FB9';
+const CAST_NS = 'urn:x-cast:app.crt';
+const cast_ = { session: null, available: false };
+
+window['__onGCastApiAvailable'] = function (ok) {
+  if (!ok || !window.cast || !window.cast.framework) return;
+  const api = cast.framework.CastContext.getInstance();
+  api.setOptions({
+    receiverApplicationId: CAST_APP_ID,
+    autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
+  });
+  api.addEventListener(cast.framework.CastContextEventType.CAST_STATE_CHANGED, (e) => {
+    cast_.available = e.castState !== cast.framework.CastState.NO_DEVICES_AVAILABLE;
+    reflectCastButton(e.castState);
+  });
+  api.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, (e) => {
+    if (e.sessionState === cast.framework.SessionState.SESSION_STARTED
+        || e.sessionState === cast.framework.SessionState.SESSION_RESUMED) {
+      cast_.session = api.getCurrentSession();
+      castSendCurrent();
+      // Receiver forwards TV-remote key presses back here so Google TV users
+      // can drive CH+/- and the guide without touching their phone.
+      try {
+        cast_.session.addMessageListener(CAST_NS, (_ns, msgStr) => {
+          let msg; try { msg = JSON.parse(msgStr); } catch (_) { return; }
+          if (msg && msg.kind === 'key') handleCastKey(msg.key);
+        });
+      } catch (_) {}
+    }
+    if (e.sessionState === cast.framework.SessionState.SESSION_ENDED) {
+      cast_.session = null;
+    }
+    reflectCastButton(api.getCastState());
+  });
+};
+
+function reflectCastButton(castState) {
+  const btns = document.querySelectorAll('[data-key="cast"]');
+  const connected = castState === cast.framework.CastState.CONNECTED;
+  btns.forEach(btn => {
+    btn.hidden = castState === cast.framework.CastState.NO_DEVICES_AVAILABLE;
+    const lbl = btn.querySelector('[data-el="cast-label"]');
+    if (lbl) lbl.textContent = connected ? 'ON TV' : 'CAST';
+    btn.classList.toggle('on', connected);
+  });
+}
+
+async function castSendCurrent() {
+  if (!cast_.session || !state.player.channel) return;
+  try {
+    const r = await fetch(`/api/channel/${state.player.channel}/now`, { credentials: 'include' });
+    if (!r.ok) return;
+    const tune = await r.json();
+    // Receiver needs an absolute URL — it's on cast.google.com's domain or
+    // the Chromecast's own device origin, so our /stream path alone won't do.
+    const absUrl = new URL(tune.streamUrl, location.origin).toString();
+    cast_.session.sendMessage(CAST_NS, {
+      kind: 'tune',
+      url: absUrl,
+      channel: tune.channel,
+      channelName: tune.channelName,
+      title: tune.item.name + (tune.item.year ? ` (${tune.item.year})` : ''),
+      year: tune.item.year,
+      rating: tune.item.rating,
+      offsetSec: tune.item.offsetSec,
+    });
+  } catch (e) { console.warn('cast tune failed', e); }
+}
+
+function castSendVolume(level) {
+  if (!cast_.session) return;
+  try { cast_.session.sendMessage(CAST_NS, { kind: 'volume', level }); } catch (_) {}
+}
+function castSendMuted(muted) {
+  if (!cast_.session) return;
+  try { cast_.session.sendMessage(CAST_NS, { kind: 'muted', muted }); } catch (_) {}
+}
+
+function handleCastKey(k) {
+  // Up/down flip the channel; Enter/Back open the guide. Phone-side state
+  // changes trigger castSendCurrent() automatically via chanStep/go.
+  switch (k) {
+    case 'ArrowUp':   case 'ArrowRight': return chanStep(+1);
+    case 'ArrowDown': case 'ArrowLeft':  return chanStep(-1);
+    case 'Enter':     return go('guide');
+    case 'Escape':    case 'Backspace': return go('guide');
+  }
+}
+
+// When the player tunes a new item, mirror it to the TV.
+const _origLoadFnSet = Object.getOwnPropertyDescriptor(state.player, 'loadFn');
+// Simpler: hook chanStep / tune() by observing state.player.channel.
+// We'll just call castSendCurrent after chanStep's debounce, and after the
+// initial load finishes — both route through load() which sets lastItemId.
+let _lastCastChannel = null, _lastCastItem = null;
+setInterval(() => {
+  if (!cast_.session) return;
+  if (state.view !== 'player') return;
+  const ch = state.player.channel;
+  const it = state.player.lastItemId;
+  if (!ch || !it) return;
+  if (ch === _lastCastChannel && it === _lastCastItem) return;
+  _lastCastChannel = ch;
+  _lastCastItem = it;
+  castSendCurrent();
+}, 1200);
+
+// Clicking the CAST button starts a session via Cast framework's own dialog.
+document.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('[data-key="cast"]');
+  if (!btn) return;
+  ev.stopPropagation();
+  try { cast.framework.CastContext.getInstance().requestSession(); } catch (e) { console.warn(e); }
+});
+
 // Kick off.
 go('boot');

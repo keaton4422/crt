@@ -13,6 +13,9 @@
   <title>CRT</title>
   <link rel="stylesheet" href="/css/app.css">
   <link rel="icon" href="data:,">
+  <!-- Google Cast sender SDK. CAST button lets the viewer send the current
+       channel's stream to a Chromecast / Google TV on the same network. -->
+  <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1" defer></script>
 </head>
 <body class="theme-classic" data-screen="boot">
   <!-- The whole experience lives inside .crt — one shell, one CSS filter set,
@@ -137,6 +140,13 @@
               <span>FULL</span>
             </button>
           </div>
+          <!-- CAST button: hidden until the Cast API tells us a receiver is
+               visible on the LAN. Then tapping it starts a session and pipes
+               the current channel to the TV. -->
+          <button class="rk rk-wide rk-cast" data-key="cast" aria-label="Cast to TV" title="Cast to TV" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h4M3 16a5 5 0 0 1 5 5M3 12a9 9 0 0 1 9 9M3 6v3h3M3 6h18v12h-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+            <span data-el="cast-label">CAST</span>
+          </button>
         </div>
         <button class="remote-fab" data-key="remote-toggle" aria-label="Open remote" title="Remote">
           <svg viewBox="0 0 24 24" aria-hidden="true">

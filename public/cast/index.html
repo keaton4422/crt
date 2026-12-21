@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CRT — Cast Receiver</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #000; color: #fff;
+      font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+      -webkit-font-smoothing: antialiased; overflow: hidden; }
+    #video { position: fixed; inset: 0; width: 100%; height: 100%; background: #000;
+      object-fit: contain; }
+    .splash {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      background: radial-gradient(1200px 800px at 50% 40%, #111 0%, #000 70%);
+      transition: opacity 400ms ease; z-index: 3;
+    }
+    .splash.gone { opacity: 0; pointer-events: none; }
+    .brand {
+      display: inline-flex; align-items: center; gap: 14px;
+      font: 800 72px/1 ui-monospace, monospace; letter-spacing: 0.12em;
+      padding: 18px 28px; border: 3px solid #fff; border-radius: 10px;
+    }
+    .brand .bars { display: inline-flex; gap: 4px; }
+    .brand .bars i { display: block; width: 9px; height: 54px; background: #f00; }
+    .brand .bars i:nth-child(2) { background: #ff0; }
+    .brand .bars i:nth-child(3) { background: #09f; }
+    .splash small { display: block; margin-top: 18px; opacity: 0.7; letter-spacing: 0.3em;
+      font-size: 14px; }
+
+    .bug {
+      position: fixed; right: 20px; top: 20px; z-index: 4;
+      padding: 4px 12px; background: rgba(0,0,0,0.5);
+      border: 1px solid rgba(255,255,255,0.7);
+      font-size: 24px; letter-spacing: 1px; color: #fff;
+      display: inline-flex; align-items: center; gap: 8px;
+      opacity: 0; transition: opacity 400ms ease;
+    }
+    .bug.show { opacity: 1; }
+    .bug .bars { display: inline-flex; gap: 2px; }
+    .bug .bars i { display: block; width: 4px; height: 18px; background: #f00; }
+    .bug .bars i:nth-child(2) { background: #ff0; }
+    .bug .bars i:nth-child(3) { background: #09f; }
+
+    .info {
+      position: fixed; left: 24px; top: 24px; z-index: 4;
+      opacity: 0; transition: opacity 400ms ease;
+      max-width: 60vw;
+    }
+    .info.show { opacity: 1; }
+    .info .title { font-size: 28px; font-weight: 700;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.8); }
+    .info .sub { margin-top: 4px; font-size: 16px; opacity: 0.8;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
+
+    .tune-card {
+      position: fixed; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.85);
+      border: 2px solid rgba(255,255,255,0.75);
+      padding: 24px 40px;
+      font-size: 32px; letter-spacing: 0.1em;
+      display: none; z-index: 5; border-radius: 12px;
+      min-width: 320px; text-align: center;
+    }
+    .tune-card.show { display: block; }
+    .tune-card b { font-size: 72px; display: block; margin-bottom: 6px; }
+    .tune-card .name { font-size: 20px; opacity: 0.85; letter-spacing: 0.2em; }
+    .tune-card .now { margin-top: 12px; font-size: 18px; opacity: 0.9; }
+  </style>
+</head>
+<body>
+  <video id="video" autoplay playsinline></video>
+
+  <div class="bug" id="bug">
+    <span class="bars"><i></i><i></i><i></i></span>
+    <b id="bug-num">—</b>
+    <span id="bug-rating" style="font-size: 14px; opacity: 0.7;"></span>
+  </div>
+
+  <div class="info" id="info">
+    <div class="title" id="info-title"></div>
+    <div class="sub" id="info-sub"></div>
+  </div>
+
+  <div class="tune-card" id="tune-card">
+    <b id="tune-num">10</b>
+    <div class="name" id="tune-name"></div>
+    <div class="now" id="tune-now"></div>
+  </div>
+
+  <div class="splash" id="splash">
+    <div>
+      <div class="brand">
+        <span class="bars"><i></i><i></i><i></i></span>
+        CRT
+      </div>
+      <small>WAITING FOR SIGNAL</small>
+    </div>
+  </div>
+
+  <script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+  <script src="receiver.js"></script>
+</body>
+</html>
