@@ -1,0 +1,410 @@
+/* ============================================================================
+   CRT — PseudoTV-style UI over Jellyfin.
+   Four themes (CLASSIC / MONOCHROME / MATRIX / SYNTHWAVE) via CSS variables,
+   one shared layout. Scanlines, glow, vignette and subtle barrel distortion
+   are a shell around the real content, so a phone with no physical CRT still
+   feels right.
+
+   Design budget: pretend it's rendered by a 1990s set-top with 640x480 to
+   work with. Big type. Blocky edges. No subpixel anti-alias magic. The guide
+   should read from a couch.
+   ============================================================================ */
+
+:root {
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
+  --font-pix: "VT323", ui-monospace, Menlo, Consolas, monospace;
+  --grain: rgba(255, 255, 255, 0.015);
+}
+
+/* ---- themes ---------------------------------------------------------------- */
+
+.theme-classic {
+  /* Blue program-guide feel. White text, blazing yellow highlight row. */
+  --bg: #0a1aa6;             /* saturated ultramarine */
+  --bg-top: #1227c7;
+  --bg-bot: #040f6a;
+  --fg: #ffffff;
+  --fg-dim: #bfd0ff;
+  --accent: #ffd400;
+  --accent-text: #000000;
+  --rule: rgba(255, 255, 255, 0.72);
+  --panel: #0e1fb5;
+  --bug: #e5e9ff;
+  --glow: #4b78ff;
+}
+
+.theme-monochrome {
+  --bg: #0b0b0b;
+  --bg-top: #141414;
+  --bg-bot: #040404;
+  --fg: #cdd2d2;
+  --fg-dim: #7b8081;
+  --accent: #e9ebea;
+  --accent-text: #0c0c0c;
+  --rule: rgba(224, 224, 224, 0.42);
+  --panel: #111111;
+  --bug: #cfd4d4;
+  --glow: #808080;
+}
+
+.theme-matrix {
+  --bg: #001a05;
+  --bg-top: #002a0a;
+  --bg-bot: #000900;
+  --fg: #35ff7a;
+  --fg-dim: #0ea84a;
+  --accent: #baffcf;
+  --accent-text: #001300;
+  --rule: rgba(53, 255, 122, 0.52);
+  --panel: #001607;
+  --bug: #35ff7a;
+  --glow: #39ff6a;
+}
+
+.theme-synthwave {
+  --bg: #11003b;
+  --bg-top: #22095e;
+  --bg-bot: #06001e;
+  --fg: #ffb3ff;
+  --fg-dim: #c87af1;
+  --accent: linear-gradient(90deg, #ff6bd1 0%, #a86bff 100%);
+  --accent-text: #180021;
+  --rule: rgba(255, 108, 229, 0.55);
+  --panel: #180244;
+  --bug: #ffd2f7;
+  --glow: #ff4fc5;
+}
+
+/* ---- base ----------------------------------------------------------------- */
+
+* { box-sizing: border-box; }
+
+/* The `hidden` attribute must win over author `display:` declarations. */
+[hidden] { display: none !important; }
+
+html, body {
+  height: 100%; margin: 0; background: #000; color: var(--fg);
+  font-family: var(--font-pix);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+body {
+  display: grid; place-items: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* ---- CRT shell ------------------------------------------------------------ */
+
+.crt {
+  position: relative;
+  width: min(100vw, calc(100vh * 4 / 3));
+  height: min(100vh, calc(100vw * 3 / 4));
+  border-radius: 14px;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 10px 50px rgba(0, 0, 0, 0.6);
+  isolation: isolate;
+}
+
+/* Keep everything inside slightly rounded — simulates the CRT bezel without
+   painting a frame. Phone viewports still get ~full-screen use of pixels. */
+.crt-inner {
+  position: absolute; inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 40%, var(--bg-top) 0%, var(--bg) 55%, var(--bg-bot) 100%);
+  /* Gentle barrel. Low on mobile where perf matters. */
+  filter: contrast(1.05) saturate(1.05);
+}
+
+.crt-screen { position: absolute; inset: 0; z-index: 1; }
+
+/* Scanlines: a 2-row repeating gradient, very subtle. Darker on CLASSIC, barely
+   there on MATRIX (tiny bright scanlines read as "video noise"). */
+.crt-scanlines {
+  position: absolute; inset: 0; z-index: 3;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.08) 0px,
+    rgba(0, 0, 0, 0.08) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  mix-blend-mode: multiply;
+  opacity: 0.85;
+}
+.theme-matrix .crt-scanlines { opacity: 0.55; }
+.theme-synthwave .crt-scanlines { opacity: 0.6; }
+
+/* Vignette — darkens the corners, suggests the bulge of the tube. */
+.crt-vignette {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background: radial-gradient(130% 110% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.75) 100%);
+}
+
+/* Glow — a faint cyan/green/pink haze around the content. */
+.crt-glow {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  box-shadow: inset 0 0 90px var(--glow);
+  opacity: 0.18;
+  mix-blend-mode: screen;
+}
+
+/* ---- menus, guide, generic layout ----------------------------------------- */
+
+.menu-shell, .guide-shell {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  padding: clamp(14px, 3vh, 36px) clamp(18px, 4vw, 48px);
+  gap: clamp(8px, 1.5vh, 16px);
+}
+
+.menu-head, .guide-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  font-size: clamp(22px, 4vh, 44px);
+  letter-spacing: 1px;
+  border-bottom: 2px solid var(--rule);
+  padding-bottom: 6px;
+  color: var(--fg);
+}
+.menu-sub {
+  color: var(--fg-dim);
+  font-size: clamp(14px, 2.2vh, 20px);
+}
+
+.guide-cols {
+  display: grid;
+  grid-template-columns: 4em 1fr 2fr;
+  gap: 10px;
+  font-size: clamp(14px, 2.2vh, 22px);
+  color: var(--fg-dim);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 4px;
+}
+
+.menu-list, .guide-list {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column;
+  flex: 1; min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  font-size: clamp(16px, 2.6vh, 24px);
+}
+.menu-list::-webkit-scrollbar, .guide-list::-webkit-scrollbar { display: none; }
+
+.menu-list li, .guide-list li {
+  padding: 8px 10px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  user-select: none;
+  color: var(--fg);
+  display: flex; align-items: center; gap: 12px;
+}
+
+.menu-list li.sel, .guide-list li.sel, .menu-list li[aria-selected="true"], .guide-list li[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+/* synthwave accent is a gradient — needs background-image rather than -color */
+.theme-synthwave .menu-list li.sel,
+.theme-synthwave .guide-list li.sel {
+  background-image: var(--accent);
+  color: var(--accent-text);
+}
+
+.guide-list li {
+  display: grid;
+  grid-template-columns: 4em 1fr 2fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.guide-list .ch-num  { font-weight: 700; }
+.guide-list .ch-name { text-transform: uppercase; }
+.guide-list .ch-now  { display: block; }
+.guide-list .ch-now small { display: block; opacity: 0.72; font-size: 0.78em; }
+
+.footer-bar {
+  color: var(--fg);
+  font-size: clamp(12px, 1.8vh, 18px);
+  text-align: center;
+  letter-spacing: 1px;
+  background: rgba(0, 0, 0, 0.25);
+  border-top: 1px solid var(--rule);
+  padding: 6px 8px;
+  margin-top: auto;
+}
+
+/* Little PTV brand mark with 3 colored bars (recreates the video prop). */
+.brand-bars { display: inline-flex; gap: 3px; vertical-align: -1px; margin-right: 6px; }
+.brand-bars i { width: 6px; height: 12px; background: #ff4b4b; display: inline-block; }
+.brand-bars i:nth-child(2) { background: #ffd400; }
+.brand-bars i:nth-child(3) { background: #3a84ff; }
+.theme-monochrome .brand-bars i { background: var(--fg); filter: saturate(0); }
+.theme-matrix .brand-bars i { background: var(--fg); }
+.theme-synthwave .brand-bars i:nth-child(1) { background: #ff6bd1; }
+.theme-synthwave .brand-bars i:nth-child(2) { background: #c187ff; }
+.theme-synthwave .brand-bars i:nth-child(3) { background: #ff4fc5; }
+
+.guide-brand {
+  font-weight: 700;
+  display: inline-flex; align-items: center;
+  padding: 2px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--rule);
+}
+
+/* ---- login / pw input ----------------------------------------------------- */
+
+.pw-shell {
+  margin-top: 18px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.pw-label { color: var(--fg-dim); letter-spacing: 1px; }
+.pw-input {
+  font: inherit; font-size: clamp(18px, 3vh, 28px);
+  background: rgba(0, 0, 0, 0.3); color: var(--fg);
+  border: 2px solid var(--rule);
+  padding: 8px 12px;
+  caret-color: var(--fg);
+}
+.pw-input:focus { outline: 2px solid var(--accent); }
+.pw-hint { color: var(--fg-dim); font-size: 0.9em; }
+.pw-error { color: #ff6b6b; font-weight: 700; }
+.theme-matrix .pw-error { color: #ffdcb8; }
+
+/* ---- boot screen ---------------------------------------------------------- */
+
+.boot {
+  position: absolute; inset: 0;
+  display: grid; place-items: center; text-align: center;
+  animation: boot-flicker 1.4s linear forwards;
+}
+.boot-logo { font-size: clamp(60px, 14vh, 140px); letter-spacing: 3px; }
+.boot-tag  { font-size: clamp(14px, 2vh, 22px); color: var(--fg-dim); letter-spacing: 6px; }
+@keyframes boot-flicker {
+  0%   { opacity: 0; }
+  10%  { opacity: 1; }
+  12%  { opacity: 0.3; }
+  14%  { opacity: 1; }
+  100% { opacity: 1; }
+}
+
+/* ---- player --------------------------------------------------------------- */
+
+.player { position: absolute; inset: 0; z-index: 1; }
+.player video {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.player-bug {
+  position: absolute; right: 12px; top: 12px; z-index: 4;
+  padding: 2px 8px;
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--bug);
+  font-size: clamp(14px, 2.2vh, 22px);
+  letter-spacing: 1px;
+  border: 1px solid var(--rule);
+  display: inline-flex; align-items: center;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.player-bug.show { opacity: 1; }
+.player-bug b { font-style: normal; font-weight: 700; margin-left: 4px; }
+
+.player-overlay {
+  position: absolute; inset: 0; z-index: 5;
+  display: grid; place-items: start center;
+  padding-top: 8vh;
+  pointer-events: none;
+}
+.tune-card {
+  background: rgba(10, 26, 166, 0.92);
+  color: #fff;
+  padding: 10px 18px;
+  min-width: 36%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+}
+.theme-monochrome .tune-card { background: rgba(0, 0, 0, 0.85); }
+.theme-matrix     .tune-card { background: rgba(0, 32, 10, 0.92); color: #baffcf; border-color: #35ff7a; }
+.theme-synthwave  .tune-card { background: rgba(32, 0, 60, 0.9); color: #ffd2f7; border-color: #ff6bd1; }
+.tune-row { display: flex; align-items: baseline; gap: 10px; font-size: clamp(20px, 4vh, 40px); }
+.tune-ch  { font-weight: 700; }
+.tune-name { text-transform: uppercase; opacity: 0.85; }
+.tune-now { font-size: clamp(14px, 2.4vh, 22px); margin-top: 2px; opacity: 0.9; }
+
+.rating-bump {
+  position: absolute; inset: 0; z-index: 6;
+  display: grid; place-items: center; text-align: center;
+  background: linear-gradient(180deg, #0a1aa6 0%, #06126b 100%);
+  color: #fff;
+  padding: 10vh 6vw;
+}
+.theme-monochrome .rating-bump { background: #0a0a0a; }
+.theme-matrix     .rating-bump { background: #00130a; color: #baffcf; }
+.theme-synthwave  .rating-bump { background: #11003b; color: #ffd2f7; }
+.bump-top { font-size: clamp(14px, 2.2vh, 22px); letter-spacing: 6px; opacity: 0.9; }
+.bump-rating { font-size: clamp(60px, 14vh, 160px); font-weight: 700; margin: 10px 0; letter-spacing: 6px; }
+.bump-side { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.bump-chip { border: 1px solid currentColor; padding: 4px 8px; font-size: clamp(12px, 1.8vh, 16px); letter-spacing: 1px; }
+
+/* ---- notice --------------------------------------------------------------- */
+
+.notice {
+  padding: 14px;
+  color: var(--fg);
+  font-size: clamp(14px, 2.2vh, 20px);
+  white-space: pre-wrap;
+}
+
+/* ---- on-screen remote pad -------------------------------------------------- */
+
+.pad {
+  position: fixed;
+  right: calc(env(safe-area-inset-right) + 10px);
+  bottom: calc(env(safe-area-inset-bottom) + 10px);
+  z-index: 50;
+  display: grid;
+  grid-template-columns: 50px 50px 50px;
+  grid-template-rows: 50px 50px 50px 50px;
+  gap: 6px;
+  user-select: none;
+  touch-action: manipulation;
+}
+.pad-k {
+  font: inherit;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
+  font-size: 18px;
+  display: grid; place-items: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.pad-k:active { background: var(--accent); color: var(--accent-text); }
+.pad-up    { grid-column: 2; grid-row: 1; }
+.pad-left  { grid-column: 1; grid-row: 2; }
+.pad-ok    { grid-column: 2; grid-row: 2; }
+.pad-right { grid-column: 3; grid-row: 2; }
+.pad-down  { grid-column: 2; grid-row: 3; }
+.pad-back  { grid-column: 1; grid-row: 4; font-size: 12px; }
+.pad-menu  { grid-column: 2; grid-row: 4; font-size: 12px; }
+.pad-chup  { grid-column: 3; grid-row: 4; font-size: 12px; }
+.pad-chdn  { grid-column: 3; grid-row: 3; font-size: 12px; }
+
+/* Hide the pad on wide screens where a keyboard is almost certainly around. */
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .pad { display: none; }
+}
+
+body[data-screen="player"] .pad-k { opacity: 0.6; }
+body[data-screen="boot"] .pad { display: none; }

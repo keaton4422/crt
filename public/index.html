@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>CRT</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="icon" href="data:,">
+</head>
+<body class="theme-classic" data-screen="boot">
+  <!-- The whole experience lives inside .crt — one shell, one CSS filter set,
+       so the scanlines and glow stay consistent across every screen. -->
+  <div class="crt" id="crt">
+    <div class="crt-inner">
+      <div class="crt-screen" id="screen"></div>
+      <div class="crt-scanlines" aria-hidden="true"></div>
+      <div class="crt-vignette" aria-hidden="true"></div>
+      <div class="crt-glow" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <!-- Templates: inline so the first paint has everything it needs. The app
+       clones these into #screen on each view change. -->
+
+  <template id="tpl-boot">
+    <div class="boot">
+      <div class="boot-logo">PTV</div>
+      <div class="boot-tag">PERSONAL TELEVISION</div>
+    </div>
+  </template>
+
+  <template id="tpl-login">
+    <div class="menu-shell">
+      <div class="menu-head"><span>SIGN IN</span></div>
+      <div class="menu-sub">SELECT A USER</div>
+      <ul class="menu-list" data-list="users"></ul>
+      <div class="pw-shell" hidden>
+        <div class="pw-label">PASSWORD</div>
+        <input class="pw-input" type="password" autocomplete="current-password" inputmode="text" aria-label="password">
+        <div class="pw-hint">OK: CONTINUE   BACK: CANCEL</div>
+        <div class="pw-error" hidden></div>
+      </div>
+      <div class="footer-bar">UP/DOWN SELECT &nbsp;&nbsp; OK CONTINUE</div>
+    </div>
+  </template>
+
+  <template id="tpl-menu">
+    <div class="menu-shell">
+      <div class="menu-head"><span>MENU</span></div>
+      <ul class="menu-list" data-list="menu">
+        <li data-act="guide">PROGRAM GUIDE</li>
+        <li data-act="channel-settings">CHANNEL SETTINGS</li>
+        <li data-act="settings">SETTINGS</li>
+        <li data-act="drive">VIDEO DRIVE</li>
+        <li data-act="power">POWER</li>
+        <li data-act="back">BACK TO TV</li>
+      </ul>
+      <div class="footer-bar">UP/DOWN SELECT &nbsp;&nbsp; OK CHOOSE &nbsp;&nbsp; BACK EXIT</div>
+    </div>
+  </template>
+
+  <template id="tpl-guide">
+    <div class="guide-shell">
+      <div class="guide-head">
+        <span class="guide-title">PROGRAM GUIDE</span>
+        <span class="guide-brand"><span class="brand-bars"><i></i><i></i><i></i></span>PTV</span>
+      </div>
+      <div class="guide-cols"><span>CH</span><span>CHANNEL</span><span>NOW PLAYING</span></div>
+      <ol class="guide-list" data-list="guide"></ol>
+      <div class="footer-bar">UP/DOWN SELECT &nbsp;&nbsp; OK TUNE &nbsp;&nbsp; BACK EXIT</div>
+    </div>
+  </template>
+
+  <template id="tpl-player">
+    <div class="player">
+      <video id="video" playsinline autoplay></video>
+      <!-- Channel bug (brief or persistent, per config). -->
+      <div class="player-bug" data-el="bug"><span class="brand-bars"><i></i><i></i><i></i></span><b data-el="bugnum"></b></div>
+      <!-- Tuning overlay (the big "CH 03" splash you see when you change a channel). -->
+      <div class="player-overlay" data-el="overlay" hidden>
+        <div class="tune-card">
+          <div class="tune-row"><span class="tune-ch" data-el="tuneNum"></span><span class="tune-name" data-el="tuneName"></span></div>
+          <div class="tune-now" data-el="tuneTitle"></div>
+        </div>
+      </div>
+      <!-- Classic "THE FOLLOWING PROGRAM IS RATED ___" bump. Appears briefly
+           at every tune-in (not between items — that would be too much). -->
+      <div class="rating-bump" data-el="bump" hidden>
+        <div class="bump-top">THE FOLLOWING PROGRAM IS RATED</div>
+        <div class="bump-rating"><span data-el="bumpRating">TV-PG</span></div>
+        <div class="bump-side">
+          <div class="bump-chip">CC &nbsp;CLOSED CAPTIONED</div>
+          <div class="bump-chip">IN STEREO WHERE AVAILABLE</div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-settings">
+    <div class="menu-shell">
+      <div class="menu-head"><span data-el="head">SETTINGS</span></div>
+      <ul class="menu-list" data-list="settings"></ul>
+      <div class="footer-bar">UP/DOWN SELECT &nbsp;&nbsp; OK CHOOSE &nbsp;&nbsp; BACK EXIT</div>
+    </div>
+  </template>
+
+  <template id="tpl-notice">
+    <div class="menu-shell">
+      <div class="menu-head"><span data-el="head">NOTICE</span></div>
+      <div class="notice" data-el="msg"></div>
+      <div class="footer-bar">BACK TO EXIT</div>
+    </div>
+  </template>
+
+  <!-- On-screen "remote" for touch devices. Hidden on keyboard-first screens. -->
+  <div class="pad" id="pad" aria-hidden="false">
+    <button class="pad-k pad-up"  data-key="up">▲</button>
+    <button class="pad-k pad-left" data-key="left">◀</button>
+    <button class="pad-k pad-ok"  data-key="ok">OK</button>
+    <button class="pad-k pad-right" data-key="right">▶</button>
+    <button class="pad-k pad-down" data-key="down">▼</button>
+    <button class="pad-k pad-back" data-key="back">BACK</button>
+    <button class="pad-k pad-menu" data-key="menu">MENU</button>
+    <button class="pad-k pad-chup" data-key="chup">CH+</button>
+    <button class="pad-k pad-chdn" data-key="chdown">CH−</button>
+  </div>
+
+  <script src="/js/app.js" type="module"></script>
+</body>
+</html>

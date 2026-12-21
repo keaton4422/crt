@@ -1,0 +1,9 @@
+{
+  "comment": "Each entry is a virtual channel. Copy this to channels.json and edit. `source` picks how the playlist fills: `library` pulls every item from a Jellyfin library (by name or Id); `items` is an explicit ordered list of Jellyfin item Ids. `order` is `az` | `random` | `fixed`. `epochIso` seeds the wall-clock so channel content starts there — move it to time-shift. Channels auto-loop. Omit channels and the server generates one per Jellyfin library the signed-in user can see.",
+  "channels": [
+    { "number": 2,  "name": "LOONEY TUNES", "source": { "library": "Family Movies" }, "order": "random", "epochIso": "2026-01-01T06:00:00-07:00" },
+    { "number": 3,  "name": "MOVIES",       "source": { "library": "Movies" },        "order": "random", "epochIso": "2026-01-01T06:00:00-07:00" },
+    { "number": 9,  "name": "FAMILY TV",    "source": { "library": "Family TV" },     "order": "az",     "epochIso": "2026-01-01T06:00:00-07:00" },
+    { "number": 26, "name": "HOLIDAY",      "source": { "library": "Holiday Movies" },"order": "random", "epochIso": "2026-01-01T06:00:00-07:00" }
+  ]
+}

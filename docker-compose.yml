@@ -1,0 +1,25 @@
+# CRT — PseudoTV-style virtual TV over Jellyfin.
+# Listens on 127.0.0.1:1238 (nginx home-services proxies crt.lan to it, and
+# the Cloudflare tunnel routes crt.server4422.org here).
+
+services:
+  crt:
+    build: .
+    image: crt:local
+    container_name: crt
+    restart: unless-stopped
+    environment:
+      # Jellyfin is on the host (not in this compose). "host.docker.internal"
+      # resolves to the host via the extra_hosts entry below; works the same
+      # on Docker Desktop and the Linux server.
+      JELLYFIN_URL: "http://host.docker.internal:8096"
+      PORT: "1238"
+      # Cloudflare terminates TLS — the cookie stays non-secure inside the
+      # tunnel. Set to 1 if you ever serve this straight out over HTTPS.
+      CRT_SECURE_COOKIE: "0"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./config:/config
+    ports:
+      - "127.0.0.1:1238:1238"
