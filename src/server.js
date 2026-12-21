@@ -46,8 +46,8 @@ app.use((req, res, next) => {
     // Google Cast SDK scripts load from gstatic.com (sender + receiver), and
     // the sender opens a device-discovery socket via connect-src. The cast
     // framework also drops a hidden iframe for the sender picker UI.
-    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com https://www.gstatic.com https://www.google.com; " +
-    "connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com https://www.gstatic.com https://www.google.com; " +
+    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com https://www.gstatic.com https://www.google.com https://ajax.googleapis.com; " +
+    "connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com https://www.gstatic.com https://www.google.com https://ajax.googleapis.com ws://localhost:8008; " +
     "frame-src 'self' https://challenges.cloudflare.com https://www.gstatic.com https://www.google.com; " +
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   // HTML and JS/CSS/HTML of the shell: never cache. Phones hung on to an old
