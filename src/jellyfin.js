@@ -129,6 +129,11 @@ export class JellyfinClient {
     // muxed MP4 the browser can play. The server proxies the bytes so the
     // whole experience stays same-origin: no CSP widening, no CORS on the
     // Jellyfin side, works identically on LAN and through Cloudflare.
+    // LG webOS browsers before webOS 6 rejected H.264 High Profile in the
+    // <video> element (audio decoded, video stayed black) and older firmware
+    // choked on 10-bit HDR or HEVC passthrough. Force Main @ L4.0, 1080p
+    // ceiling, 8-bit 4:2:0 — the lowest-common-denominator every webOS,
+    // Chromecast and desktop browser can decode.
     const p = new URLSearchParams({
       api_key: token,
       Container: 'mp4',
@@ -138,8 +143,12 @@ export class JellyfinClient {
       AudioBitrate: '192000',
       MaxAudioChannels: '2',
       TranscodingMaxAudioChannels: '2',
-      'h264-profile': 'high,main,baseline',
-      'h264-level': '41',
+      MaxWidth: '1920',
+      MaxHeight: '1080',
+      MaxFramerate: '30',
+      'h264-profile': 'main,baseline',
+      'h264-level': '40',
+      Static: 'false',
       SubtitleMethod: 'Encode',
     });
     if (startSeconds && startSeconds > 0) {
