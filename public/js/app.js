@@ -145,10 +145,18 @@ async function showGuide() {
   function paint() {
     list.innerHTML = channels.map((c, i) => {
       const n = String(c.number).padStart(2, '0');
-      const show = c.now
-        ? `<span class="ch-now">${escapeHtml(c.now.name)}${c.now.year ? ` <small>(${c.now.year})</small>` : ''}${c.next[0] ? `<small>Next: ${escapeHtml(c.next[0].name)}</small>` : ''}</span>`
-        : `<span class="ch-now"><small>no content</small></span>`;
-      return `<li data-i="${i}" class="${i === state.guide.sel ? 'sel' : ''}"><span class="ch-num">${n}</span><span class="ch-name">${escapeHtml(c.name)}</span>${show}</li>`;
+      const title = c.now ? c.now.name + (c.now.year ? ` (${c.now.year})` : '') : 'no content';
+      const next = c.now && c.next[0] ? `Next: ${c.next[0].name}` : '';
+      // The <small> next line is clamped in CSS to one line to keep rows
+      // the same height regardless of title length — see guide-list rules.
+      return `<li data-i="${i}" class="${i === state.guide.sel ? 'sel' : ''}">
+        <span class="ch-num">${n}</span>
+        <span class="ch-name">${escapeHtml(c.name)}</span>
+        <span class="ch-now" title="${escapeHtml(title)}">
+          <span class="ch-title">${escapeHtml(title)}</span>
+          ${next ? `<small class="ch-next" title="${escapeHtml(next)}">${escapeHtml(next)}</small>` : ''}
+        </span>
+      </li>`;
     }).join('');
     list.querySelectorAll('li').forEach((li, i) => {
       li.addEventListener('click', () => {

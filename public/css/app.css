@@ -122,11 +122,12 @@ body {
   /* Guide: stack one line per row instead of a 3-column grid. The grid
      made every word wrap into its own column on narrow screens. */
   .guide-cols { display: none; }
-  .guide-list { font-size: clamp(14px, 2vh, 17px); }
+  .guide-list { font-size: clamp(14px, 2vh, 17px); overflow-x: hidden; }
   .guide-list li {
     display: block;
     padding: 10px 12px;
     line-height: 1.25;
+    overflow: hidden; /* no sideways drift from a long title */
   }
   .guide-list .ch-num {
     display: inline-block;
@@ -144,9 +145,50 @@ body {
     display: block;
     margin-top: 4px;
     margin-left: calc(2.2em + 8px);
+    min-width: 0;
   }
-  .guide-list .ch-now small { opacity: 0.72; }
+  /* One line for the title, one for Next:, both ellipsized. Keeps every
+     row the same height so the list doesn't jitter when a long title lands. */
+  .guide-list .ch-title,
+  .guide-list .ch-next {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .guide-list .ch-next { opacity: 0.72; margin-top: 2px; font-size: 0.9em; }
 }
+
+/* Desktop + tablet: same ellipsize rule so very long titles never blow out
+   the row's third column. */
+.guide-list .ch-title,
+.guide-list .ch-next {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.guide-list .ch-next { opacity: 0.72; margin-top: 2px; font-size: 0.9em; }
+.guide-list li { overflow: hidden; }
+
+/* Clamp the portrait player info strip too, so a long title doesn't collide
+   with the big centered tuning overlay. */
+.player-info-strip .pi-title,
+.player-info-strip .pi-sub {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+/* Hide the info strip entirely while the tuning overlay is up — otherwise
+   the same text draws in two places and they overlap. */
+.player:has(.player-overlay:not([hidden])) .player-info-strip { display: none; }
+
+/* Also kill any accidental horizontal scroll on the outer viewport. */
+html, body { overflow-x: hidden; }
 
 /* Player on portrait: put the channel bug + now-playing info in the top
    black band where the video can't reach anyway. */
