@@ -125,36 +125,50 @@ export class JellyfinClient {
       }
       return `${this.base}/Audio/${itemId}/stream.mp3?${params.toString()}`;
     }
-    // Progressive MP4. Jellyfin transcodes a .mkv (or anything else) into a
-    // muxed MP4 the browser can play. The server proxies the bytes so the
-    // whole experience stays same-origin: no CSP widening, no CORS on the
-    // Jellyfin side, works identically on LAN and through Cloudflare.
-    // LG webOS browsers before webOS 6 rejected H.264 High Profile in the
-    // <video> element (audio decoded, video stayed black) and older firmware
-    // choked on 10-bit HDR or HEVC passthrough. Force Main @ L4.0, 1080p
-    // ceiling, 8-bit 4:2:0 — the lowest-common-denominator every webOS,
-    // Chromecast and desktop browser can decode.
+    // HLS. Progressive MP4 transcodes from Jellyfin have the moov atom at
+    // the end of the stream (the duration isn't known up front), and LG
+    // webOS Chromium can't decode video until it reads moov — audio plays
+    // fine from in-band packets, picture stays black. HLS sidesteps the
+    // problem: Jellyfin emits one MPEG-TS segment at a time with a tiny
+    // in-band header, no end-of-file dependency.
+    return this.streamHlsManifestUrl(itemId, token, startSeconds);
+  }
+
+  streamHlsManifestUrl(itemId, token, startSeconds) {
     const p = new URLSearchParams({
       api_key: token,
-      Container: 'mp4',
+      MediaSourceId: itemId,
       VideoCodec: 'h264',
       AudioCodec: 'aac',
-      VideoBitrate: '8000000',
-      AudioBitrate: '192000',
+      Container: 'ts',
+      SegmentContainer: 'ts',
+      Profile: 'main',
+      Level: '40',
+      VideoBitRate: '8000000',
+      AudioBitRate: '192000',
       MaxAudioChannels: '2',
       TranscodingMaxAudioChannels: '2',
       MaxWidth: '1920',
       MaxHeight: '1080',
       MaxFramerate: '30',
-      'h264-profile': 'main,baseline',
-      'h264-level': '40',
-      Static: 'false',
+      BreakOnNonKeyFrames: 'true',
+      MinSegments: '1',
       SubtitleMethod: 'Encode',
     });
     if (startSeconds && startSeconds > 0) {
       p.set('StartTimeTicks', String(Math.floor(startSeconds * 1e7)));
     }
-    return `${this.base}/Videos/${itemId}/stream.mp4?${p.toString()}`;
+    return `${this.base}/Videos/${itemId}/main.m3u8?${p.toString()}`;
+  }
+
+  // Build the upstream URL for an arbitrary /Videos/{id}/{subpath} —
+  // segment fetches from the HLS manifest end up here. We re-sign the
+  // request with the service token; everything else the client sent
+  // (runtime ticks, segment index, etc.) rides along in the query string.
+  proxyVideoUrl(itemId, subpath, queryString, token) {
+    const qs = new URLSearchParams(queryString || '');
+    qs.set('api_key', token);
+    return `${this.base}/Videos/${itemId}/${subpath}?${qs.toString()}`;
   }
 
   imageUrl(itemId, type, maxHeight) {

@@ -49,6 +49,11 @@ app.use((req, res, next) => {
     "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com https://www.gstatic.com https://www.google.com https://ajax.googleapis.com; " +
     "connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com https://www.gstatic.com https://www.google.com https://ajax.googleapis.com ws://localhost:8008; " +
     "frame-src 'self' https://challenges.cloudflare.com https://www.gstatic.com https://www.google.com; " +
+    // hls.js spins up a demuxer Web Worker from a Blob URL on browsers that
+    // support it (desktop Chrome, modern webOS). Without blob: in worker-src
+    // it falls back to the main thread and still works, but video-element
+    // playback stutters under load.
+    "worker-src 'self' blob:; " +
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   // HTML and JS/CSS/HTML of the shell: never cache. Phones hung on to an old
   // app.js across the no-login refactor and wedged on gone endpoints, so we
@@ -144,12 +149,35 @@ app.get('/api/channel/:n/now', async (req, res) => {
     const tune = currentForTune(ch, Date.now());
     if (!tune) return res.status(503).json({ error: 'channel empty' });
     const isAudio = /^(Audio|AudioBook)$/i.test(tune.item.type || '');
-    tune.streamUrl = `/stream/${encodeURIComponent(tune.item.id)}?t=${Math.floor(tune.item.offsetSec)}${isAudio ? '&a=1' : ''}`;
+    const id = encodeURIComponent(tune.item.id);
+    const t = Math.floor(tune.item.offsetSec);
+    tune.streamUrl = isAudio
+      ? `/stream/${id}?t=${t}&a=1`
+      : `/stream/${id}/main.m3u8?t=${t}`;
     res.json({ ...tune, serverTime: Date.now() });
   } catch (e) {
     res.status(502).json({ error: 'Jellyfin lookup failed' });
   }
 });
+
+// Pipe a Jellyfin upstream response into our client response, preserving
+// Range/Content-* headers and swallowing abort errors so a channel change
+// doesn't crash the server.
+async function pipeUpstream(req, res, target, ac) {
+  const headers = {};
+  if (req.headers.range) headers.range = req.headers.range;
+  if (req.headers['user-agent']) headers['user-agent'] = req.headers['user-agent'];
+  const upstream = await fetch(target, { headers, signal: ac.signal });
+  ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control']
+    .forEach(h => { const v = upstream.headers.get(h); if (v) res.setHeader(h, v); });
+  res.status(upstream.status);
+  if (!upstream.body) return res.end();
+  const { Readable } = await import('node:stream');
+  const nodeStream = Readable.fromWeb(upstream.body);
+  nodeStream.on('error', () => { try { res.destroy(); } catch (_) {} });
+  res.on('error', () => { try { nodeStream.destroy(); } catch (_) {} });
+  nodeStream.pipe(res);
+}
 
 app.get('/stream/:itemId', async (req, res) => {
   if (!ITEM_ID_RE.test(req.params.itemId)) return res.status(400).end();
@@ -162,20 +190,37 @@ app.get('/stream/:itemId', async (req, res) => {
   try {
     await ensureService();
     const target = jf.streamUrl(req.params.itemId, service.token, start, isAudio);
-    const headers = {};
-    if (req.headers.range) headers.range = req.headers.range;
-    if (req.headers['user-agent']) headers['user-agent'] = req.headers['user-agent'];
-    const upstream = await fetch(target, { headers, signal: ac.signal });
-    ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control']
-      .forEach(h => { const v = upstream.headers.get(h); if (v) res.setHeader(h, v); });
-    res.status(upstream.status);
-    if (!upstream.body) return res.end();
-    const { Readable } = await import('node:stream');
-    const nodeStream = Readable.fromWeb(upstream.body);
-    // Swallow abort/pipe errors so a canceled channel change doesn't crash.
-    nodeStream.on('error', () => { try { res.destroy(); } catch (_) {} });
-    res.on('error', () => { try { nodeStream.destroy(); } catch (_) {} });
-    nodeStream.pipe(res);
+    await pipeUpstream(req, res, target, ac);
+  } catch (e) {
+    if (e && (e.name === 'AbortError' || e.code === 'ABORT_ERR')) return;
+    if (!res.headersSent) res.status(502);
+    try { res.end(); } catch (_) {}
+  }
+});
+
+// HLS manifest + segments. Everything under /stream/<id>/... proxies to
+// /Videos/<id>/... on Jellyfin, keeping the client same-origin and letting
+// segment URLs inside the manifest resolve naturally.
+app.get('/stream/:itemId/*', async (req, res) => {
+  if (!ITEM_ID_RE.test(req.params.itemId)) return res.status(400).end();
+  getOrSetDeviceId(req, res);
+  const subpath = req.params[0];
+  if (!/^[A-Za-z0-9/_.\-]+$/.test(subpath)) return res.status(400).end();
+  const ac = new AbortController();
+  const onClose = () => { try { ac.abort(); } catch (_) {} };
+  req.on('close', onClose);
+  try {
+    await ensureService();
+    let target;
+    if (subpath === 'main.m3u8' || subpath === 'master.m3u8') {
+      const start = Math.max(0, Number(req.query.t) || 0);
+      target = jf.streamHlsManifestUrl(req.params.itemId, service.token, start);
+    } else {
+      const qs = new URLSearchParams(req.query);
+      qs.delete('t');
+      target = jf.proxyVideoUrl(req.params.itemId, subpath, qs.toString(), service.token);
+    }
+    await pipeUpstream(req, res, target, ac);
   } catch (e) {
     if (e && (e.name === 'AbortError' || e.code === 'ABORT_ERR')) return;
     if (!res.headersSent) res.status(502);

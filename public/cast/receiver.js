@@ -62,11 +62,24 @@ function hideSplash() {
   splash.classList.add('gone');
 }
 
+let __hls = null;
+function attachStream(url) {
+  if (__hls) { try { __hls.destroy(); } catch (_) {} __hls = null; }
+  const isHls = /\.m3u8(?:\?|$)/.test(url);
+  if (isHls && !video.canPlayType('application/vnd.apple.mpegurl') && window.Hls && window.Hls.isSupported()) {
+    __hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30 });
+    __hls.loadSource(url);
+    __hls.attachMedia(video);
+  } else {
+    video.src = url;
+    video.load();
+  }
+}
+
 function tune(msg) {
   if (!msg || !msg.url) return;
   hideSplash();
-  video.src = msg.url;
-  video.load();
+  attachStream(msg.url);
   video.play().catch(() => {});
   showBug(msg.channel, msg.rating);
   const subBits = [];
@@ -87,6 +100,7 @@ context.addCustomMessageListener(NS, (event) => {
       video.muted = !!msg.muted;
       break;
     case 'bye':
+      if (__hls) { try { __hls.destroy(); } catch (_) {} __hls = null; }
       video.pause(); video.removeAttribute('src'); video.load();
       splash.classList.remove('gone');
       bug.classList.remove('show');

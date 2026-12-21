@@ -36,6 +36,31 @@ function render(tplId) {
   $screen.appendChild(tpl.content.cloneNode(true));
 }
 
+// One hls.js instance at a time. Point <video> at a URL — if it's an HLS
+// manifest, hand it to hls.js (unless the browser plays HLS natively, like
+// Safari and some webOS builds); otherwise it's a progressive source and
+// we just set .src. Always tears down a previous instance first so channel
+// changes don't leave a demuxer running against the old stream.
+let __hls = null;
+function attachStream(video, url) {
+  if (__hls) { try { __hls.destroy(); } catch (_) {} __hls = null; }
+  const isHls = /\.m3u8(?:\?|$)/.test(url);
+  if (isHls && !video.canPlayType('application/vnd.apple.mpegurl') && window.Hls && window.Hls.isSupported()) {
+    __hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30 });
+    __hls.on(window.Hls.Events.ERROR, (_e, data) => {
+      if (!data.fatal) return;
+      // Fatal media/network error: dispatch a plain 'error' on the video
+      // so the existing retry watchdog picks it up and reloads.
+      try { video.dispatchEvent(new Event('error')); } catch (_) {}
+    });
+    __hls.loadSource(url);
+    __hls.attachMedia(video);
+  } else {
+    video.src = url;
+    video.load();
+  }
+}
+
 async function api(path, init) {
   const r = await fetch(path, { credentials: 'same-origin', ...(init || {}) });
   if (r.status === 401) { throw new Error('unauth'); }
@@ -471,8 +496,7 @@ async function showPlayer() {
       if (initial || !sameItem) {
         const isAudio = /^(Audio|AudioBook)$/i.test(tune.item.type || '');
         setAudioMode(isAudio, tune.item);
-        video.src = tune.streamUrl;
-        video.load();
+        attachStream(video, tune.streamUrl);
         // chanStep mutes mid-switch so overlapping taps don't layer sound;
         // after the new source loads we try to come back with sound on.
         video.muted = false;
