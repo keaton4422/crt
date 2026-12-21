@@ -405,6 +405,11 @@ async function showPlayer() {
   async function load(initial, attempts) {
     if (loadInFlight) return;
     if (switching() && !initial) return;
+    // A previous showPlayer's closure may still hold event timers (notably the
+    // 2s-delayed 'error' handler) pointing at the now-detached <video>. When
+    // that fires on the old closure, bail — otherwise it resumes a detached
+    // element and plays audio invisibly in the background.
+    if (video !== document.getElementById('video')) return;
     loadInFlight = true;
     try {
       const tune = await fetchNow();
@@ -427,7 +432,9 @@ async function showPlayer() {
         setAudioMode(isAudio, tune.item);
         video.src = tune.streamUrl;
         video.load();
-        await tryPlay();
+        // chanStep mutes mid-switch so overlapping taps don't layer sound;
+        // after the new source loads we try to come back with sound on.
+        video.muted = false;
         showTuneOverlay(tune);
         bugRating.textContent = tune.item.rating || '';
       }
@@ -437,10 +444,22 @@ async function showPlayer() {
       const subBits = [`CH ${String(tune.channel).padStart(2,'0')} · ${tune.channelName}`];
       if (tune.item.year) subBits.push(tune.item.year);
       piSub.textContent = subBits.join(' · ');
+      // Clear the guard BEFORE awaiting play — tryPlay can hang for seconds
+      // while the transcode warms up, and we don't want that to swallow the
+      // next user tap.
+      loadInFlight = false;
+      if (initial || !sameItem) await tryPlay();
+      return;
     } finally {
       loadInFlight = false;
     }
   }
+
+  // Expose this closure's load to chanStep so channel changes reuse the same
+  // <video> element — a real TV keeps one tuner, it just points at a new
+  // station. Re-rendering per change caused seams and a race where detached
+  // elements kept playing audio.
+  state.player.loadFn = load;
 
   await load('first');
 
@@ -504,27 +523,29 @@ function chanStep(dir) {
   state.player.channel = next.number;
   state.guide.sel = chans.indexOf(next);
 
-  // Mark switching so the current player's event handlers ignore the self-
-  // inflicted error/ended fired by blanking the video src.
-  state.player.switching = true;
-
-  // Pause the current video RIGHT NOW so fast CH+ CH+ CH+ doesn't leave
-  // overlapping audio from half-loaded streams — each tap kills the previous
-  // source cold, then we debounce the actual re-tune.
-  const v = document.getElementById('video');
-  if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {} }
-
-  // Live-update the channel bug so taps feel instant even while we debounce.
+  // Live feedback: channel bug flips immediately, even though the actual
+  // tune is still debounced. This is the TV-remote feel — the number on
+  // screen tracks the button mash.
   const bugNum = document.querySelector('[data-el="bugnum"]');
   if (bugNum) bugNum.textContent = String(next.number).padStart(2, '0');
 
-  // Debounce the real showPlayer call — only the final destination tunes in.
+  // Short mute of the current audio so rapid taps don't layer sound while
+  // the user is still deciding. We don't blow the src away — that detaches
+  // nothing and avoids the self-inflicted 'error' race.
+  const v = document.getElementById('video');
+  if (v) { try { v.muted = true; } catch (_) {} }
+
+  // Debounce the real re-tune. No re-render; the existing player view just
+  // asks its own load() to pull the new channel's stream.
+  state.player.switching = true;
   clearTimeout(state.player.stepTimer);
   state.player.stepTimer = setTimeout(() => {
     state.player.stepTimer = null;
     state.player.switching = false;
-    showPlayer();
-  }, 450);
+    const load = state.player.loadFn;
+    if (typeof load === 'function') load(true);
+    else showPlayer();
+  }, 350);
 }
 
 // ---- settings tree ---------------------------------------------------------
