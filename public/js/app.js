@@ -250,11 +250,25 @@ async function showPlayer() {
 
   // One remote: collapsed by default. All controls (GUIDE, MENU, FULL,
   // CH+/-) live inside it; tap the FAB to expand, tap outside or the FAB
-  // again to collapse. Any button inside also closes it once pressed, so
-  // we don't leave a panel hanging over the video.
+  // again to collapse. The FAB itself auto-hides after a quiet moment
+  // and reappears on any tap of the player, so the show isn't blocked.
   const remote = $screen.querySelector('[data-el="remote"]');
   const closeRemote = () => { if (remote) remote.dataset.remote = 'closed'; };
   const openRemote = () => { if (remote) remote.dataset.remote = 'open'; };
+  let remoteHideTimer = null;
+  const REMOTE_HIDE_MS = 2500;
+  function revealRemote() {
+    if (!remote) return;
+    remote.classList.add('visible');
+    clearTimeout(remoteHideTimer);
+    remoteHideTimer = setTimeout(() => {
+      // Never hide while the panel is open.
+      if (remote.dataset.remote !== 'open') remote.classList.remove('visible');
+    }, REMOTE_HIDE_MS);
+  }
+  // Show once on arrival, and again on any tap of the player.
+  revealRemote();
+  playerRoot.addEventListener('pointerdown', revealRemote, { passive: true });
   playerRoot.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-key]');
     if (!btn) {
@@ -266,6 +280,12 @@ async function showPlayer() {
     const name = btn.dataset.key;
     if (name === 'remote-toggle') {
       remote.dataset.remote = remote.dataset.remote === 'open' ? 'closed' : 'open';
+      if (remote.dataset.remote === 'open') {
+        remote.classList.add('visible');
+        clearTimeout(remoteHideTimer);
+      } else {
+        revealRemote();
+      }
       return;
     }
     // The remote stays open until the user taps outside or the FAB again,

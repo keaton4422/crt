@@ -573,6 +573,8 @@ body[data-screen="boot"] .pad { display: none; }
   -webkit-backdrop-filter: blur(6px);
   border: 1.5px solid color-mix(in oklab, var(--fg) 65%, transparent);
   color: var(--fg);
+  opacity: 0;
+  transition: opacity 250ms ease, transform 180ms ease, background 180ms ease;
   display: grid; place-items: center;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
@@ -582,6 +584,11 @@ body[data-screen="boot"] .pad { display: none; }
 .remote-fab:active { transform: scale(0.94); }
 .remote-fab svg { width: 24px; height: 24px; }
 .remote[data-remote="open"] .remote-fab { background: rgba(0, 0, 0, 0.9); }
+/* FAB fades in when the viewer taps the player, and again any time the
+   remote opens. It fades back out after a quiet moment so it never
+   sits over the show. */
+.remote.visible .remote-fab,
+.remote[data-remote="open"] .remote-fab { opacity: 1; }
 
 /* The cute little CRT handheld remote. Rounded "set" body with a brand
    strip, a CH/VOL pad, a wide MUTE bar, and a row of mode buttons. Sized
