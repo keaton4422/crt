@@ -36,28 +36,65 @@ function render(tplId) {
   $screen.appendChild(tpl.content.cloneNode(true));
 }
 
-// One hls.js instance at a time. Point <video> at a URL — if it's an HLS
-// manifest, hand it to hls.js (unless the browser plays HLS natively, like
-// Safari and some webOS builds); otherwise it's a progressive source and
-// we just set .src. Always tears down a previous instance first so channel
-// changes don't leave a demuxer running against the old stream.
-let __hls = null;
-function attachStream(video, url) {
-  if (__hls) { try { __hls.destroy(); } catch (_) {} __hls = null; }
+// Pool of channel streams: keep up to POOL_MAX recently-tuned channels
+// playing in the background (muted, hidden) so flipping back to one is
+// instant and the show kept airing like a real broadcast. Each entry
+// owns its own <video> element and hls.js instance, so the active video
+// just swaps DOM visibility — no transcode warm-up.
+const CHANNEL_POOL_MAX = 3;
+const channelPool = new Map(); // channel -> entry
+// What's currently on-screen. Set by promoteEntry. Null before showPlayer.
+let activeEntry = null;
+// Debug hooks for the browser console.
+if (typeof window !== 'undefined') {
+  window.__crt = {
+    pool: channelPool,
+    activeEntry: () => activeEntry,
+  };
+}
+
+function attachStreamTo(entry, url) {
+  if (entry.hls) { try { entry.hls.destroy(); } catch (_) {} entry.hls = null; }
+  const v = entry.video;
   const isHls = /\.m3u8(?:\?|$)/.test(url);
-  if (isHls && !video.canPlayType('application/vnd.apple.mpegurl') && window.Hls && window.Hls.isSupported()) {
-    __hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30 });
-    __hls.on(window.Hls.Events.ERROR, (_e, data) => {
+  if (isHls && !v.canPlayType('application/vnd.apple.mpegurl') && window.Hls && window.Hls.isSupported()) {
+    const hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30 });
+    hls.on(window.Hls.Events.ERROR, (_e, data) => {
       if (!data.fatal) return;
       // Fatal media/network error: dispatch a plain 'error' on the video
-      // so the existing retry watchdog picks it up and reloads.
-      try { video.dispatchEvent(new Event('error')); } catch (_) {}
+      // so the active-channel watchdog picks it up and reloads.
+      try { v.dispatchEvent(new Event('error')); } catch (_) {}
     });
-    __hls.loadSource(url);
-    __hls.attachMedia(video);
+    hls.loadSource(url);
+    hls.attachMedia(v);
+    entry.hls = hls;
   } else {
-    video.src = url;
-    video.load();
+    v.src = url;
+    v.load();
+  }
+}
+
+function teardownEntry(entry) {
+  if (!entry) return;
+  try { if (entry.hls) entry.hls.destroy(); } catch (_) {}
+  entry.hls = null;
+  try { entry.video.pause(); entry.video.removeAttribute('src'); entry.video.load(); } catch (_) {}
+  try { entry.video.remove(); } catch (_) {}
+}
+
+function evictColdestEntries() {
+  if (channelPool.size <= CHANNEL_POOL_MAX) return;
+  // Pick the entries that aren't the active one, oldest-first.
+  const candidates = [];
+  for (const [k, e] of channelPool) {
+    if (e === activeEntry) continue;
+    candidates.push([k, e]);
+  }
+  candidates.sort((a, b) => (a[1].lastSeenAt || 0) - (b[1].lastSeenAt || 0));
+  while (channelPool.size > CHANNEL_POOL_MAX && candidates.length) {
+    const [k, e] = candidates.shift();
+    channelPool.delete(k);
+    teardownEntry(e);
   }
 }
 
@@ -258,7 +295,7 @@ async function showPlayer() {
   if (!state.player.channel) { go('guide'); return; }
   render('tpl-player');
   const playerRoot = $screen.querySelector('.player');
-  const video = $screen.querySelector('#video');
+  const stage = $screen.querySelector('#video-stage');
   const bug = $screen.querySelector('[data-el="bug"]');
   const bugNum = $screen.querySelector('[data-el="bugnum"]');
   const bugRating = $screen.querySelector('[data-el="bugrating"]');
@@ -338,7 +375,7 @@ async function showPlayer() {
   applyAudioState();
 
   function applyAudioState() {
-    const v = document.getElementById('video');
+    const v = activeEntry && activeEntry.video;
     if (!v) return;
     if (typeof state.player.volume === 'number') v.volume = state.player.volume;
     v.muted = !!state.player.muted;
@@ -377,6 +414,87 @@ async function showPlayer() {
   let currentItemId = null;
   let currentExpiresAt = 0;
   let loadInFlight = false;
+
+  // Create-or-reuse a pool entry for the given channel. The entry owns its
+  // own <video> and (optionally) hls.js instance. Freshly-created entries
+  // are hidden+muted until promoteEntry puts them on screen. When the user
+  // bounced out to the guide and back, the pool survived but the stage DIV
+  // was recreated; this re-parents orphaned videos into the new stage.
+  function getEntry(channel) {
+    let entry = channelPool.get(channel);
+    if (entry) {
+      if (entry.video.parentNode !== stage) stage.appendChild(entry.video);
+      return entry;
+    }
+    const v = document.createElement('video');
+    v.playsInline = true;
+    v.autoplay = true;
+    v.hidden = true;
+    v.muted = true;
+    v.className = 'player-video';
+    stage.appendChild(v);
+    entry = { channel, video: v, hls: null, itemId: null, expiresAt: 0, lastSeenAt: Date.now() };
+    attachEntryHandlers(entry);
+    channelPool.set(channel, entry);
+    return entry;
+  }
+  // On re-entry to the player view, re-parent any surviving pool videos
+  // so their continuing playback shows up on the fresh stage.
+  for (const entry of channelPool.values()) {
+    if (entry.video.parentNode !== stage) stage.appendChild(entry.video);
+  }
+  // Each pooled <video> listens for its own events, but only the active
+  // one drives the retry / item-boundary / resume-save logic. The checks
+  // make the handlers safe to leave attached across promotions.
+  function attachEntryHandlers(entry) {
+    const v = entry.video;
+    v.addEventListener('playing', () => {
+      if (entry !== activeEntry) return;
+      // Hide the "CH 0X" splash now that we have real frames.
+      if (overlay) overlay.hidden = true;
+      clearTimeout(state.player.overlayTimer);
+    });
+    v.addEventListener('ended', () => {
+      if (entry !== activeEntry) return;
+      if (switching() || state.view !== 'player') return;
+      if (state.player.channel) clearResume(state.player.channel);
+      entry.itemId = null;
+      currentItemId = null;
+      currentExpiresAt = 0;
+      load(false);
+    });
+    v.addEventListener('error', () => setTimeout(() => {
+      if (entry !== activeEntry) return;
+      if (switching() || state.view !== 'player') return;
+      entry.itemId = null;
+      currentItemId = null;
+      currentExpiresAt = 0;
+      load(false);
+    }, 2000));
+    v.addEventListener('pause', () => {
+      if (entry !== activeEntry) return;
+      if (!entry.itemId || !state.player.channel) return;
+      const t = Math.floor(v.currentTime || 0);
+      if (t > 1) writeResume(state.player.channel, entry.itemId, t);
+    });
+  }
+  // Put the given entry on screen: show + unmute (subject to user mute),
+  // stash whatever was previously active, update the module-level state
+  // the save poller and Cast bridge both read.
+  function promoteEntry(entry) {
+    if (activeEntry && activeEntry !== entry) {
+      activeEntry.video.hidden = true;
+      activeEntry.video.muted = true;
+      activeEntry.lastSeenAt = Date.now();
+    }
+    activeEntry = entry;
+    entry.lastSeenAt = Date.now();
+    entry.video.hidden = false;
+    applyAudioState();
+    currentItemId = entry.itemId;
+    currentExpiresAt = entry.expiresAt;
+    evictColdestEntries();
+  }
   // Guards the self-inflicted 'error' event that fires when chanStep blanks
   // the video source, and anything else that fires during the debounce
   // window. Mirrored on state so chanStep (outside this closure) can set it.
@@ -411,8 +529,11 @@ async function showPlayer() {
     tuneTitle.textContent = tune.item.name + (tune.item.year ? `  (${tune.item.year})` : '');
     bugNum.textContent = n;
     overlay.hidden = false;
+    // The 'playing' handler hides the overlay the moment real frames
+    // appear; the timer is a hard ceiling so the splash never gets
+    // stuck if a stream dies mid-load.
     clearTimeout(state.player.overlayTimer);
-    state.player.overlayTimer = setTimeout(() => { overlay.hidden = true; }, 2500);
+    state.player.overlayTimer = setTimeout(() => { overlay.hidden = true; }, 10000);
 
     bug.classList.add('show');
     clearTimeout(state.player.bugTimer);
@@ -425,9 +546,10 @@ async function showPlayer() {
   // the stale tryPlay must bail — otherwise its catch-branch mutes the
   // element the newer load is working on.
   let loadGen = 0;
-  async function tryPlay(gen) {
+  async function tryPlay(entry, gen) {
+    const v = entry.video;
     try {
-      await video.play();
+      await v.play();
       return true;
     } catch (e) {
       if (gen !== loadGen) return false;
@@ -435,12 +557,12 @@ async function showPlayer() {
       // "unmute" the user triggers by tapping anywhere on the player.
       try {
         if (gen !== loadGen) return false;
-        video.muted = true;
-        await video.play();
-        if (gen !== loadGen) return false;
+        v.muted = true;
+        await v.play();
+        if (gen !== loadGen || entry !== activeEntry) return false;
         const unmute = () => {
-          video.muted = false;
-          video.volume = 1;
+          v.muted = false;
+          v.volume = 1;
           playerRoot.removeEventListener('click', unmute, true);
         };
         playerRoot.addEventListener('click', unmute, true);
@@ -454,16 +576,17 @@ async function showPlayer() {
   async function load(initial, attempts) {
     if (loadInFlight) return;
     if (switching() && !initial) return;
-    // A previous showPlayer's closure may still hold event timers (notably the
-    // 2s-delayed 'error' handler) pointing at the now-detached <video>. When
-    // that fires on the old closure, bail — otherwise it resumes a detached
-    // element and plays audio invisibly in the background.
-    if (video !== document.getElementById('video')) return;
+    // The player view may have been torn down (user hit GUIDE/MENU) between
+    // the debounce setTimeout and this call. Drop the load; the old pooled
+    // entries can keep playing in the background until they're evicted.
+    if (!stage.isConnected) return;
     loadInFlight = true;
     const myGen = ++loadGen;
+    const channel = state.player.channel;
     try {
       const tune = await fetchNow();
       if (myGen !== loadGen) return; // a newer load() superseded us
+      if (channel !== state.player.channel) return; // user flipped again
       if (!tune) {
         if ((attempts || 0) >= 3 && initial) {
           // Channel truly empty on first load — bounce back to the guide so
@@ -474,37 +597,41 @@ async function showPlayer() {
         setTimeout(() => { loadInFlight = false; load(initial, (attempts || 0) + 1); }, 2500);
         return; // leave loadInFlight set until retry fires
       }
-      const sameItem = tune.item.id === currentItemId;
-      currentItemId = tune.item.id;
-      // Mirror onto module-scope state so chanStep (outside this closure)
-      // can save the resume position for the channel we're leaving.
+      const entry = getEntry(channel);
+      const sameItem = entry.itemId === tune.item.id;
+      // Promote FIRST so the user immediately sees whatever the pooled
+      // video was holding (previous channel's content, still airing).
+      // If the entry's already on the right item, we're done after this.
+      promoteEntry(entry);
       state.player.lastItemId = tune.item.id;
-      currentExpiresAt = Date.now() + Math.max(2000, tune.remainingSec * 1000);
 
-      // DVR-style resume: if we have a saved position for this channel on
-      // the same item, prefer whichever is further along — the saved spot
-      // (so you keep watching where you were) or the wall-clock offset
-      // (so leaving for hours still catches you up). We never go backward.
-      const saved = readResume(tune.channel);
-      if (saved && saved.itemId === tune.item.id && saved.t > tune.item.offsetSec + 2) {
-        tune.item.offsetSec = saved.t;
-        const u = new URL(tune.streamUrl, location.origin);
-        u.searchParams.set('t', String(Math.floor(saved.t)));
-        tune.streamUrl = u.pathname + '?' + u.searchParams.toString();
-      }
+      if (!sameItem) {
+        // Different item — new transcode needed. Resume logic: prefer
+        // saved position only if it's further along than wall-clock
+        // (never go backward on a tune-in).
+        const saved = readResume(tune.channel);
+        if (saved && saved.itemId === tune.item.id && saved.t > tune.item.offsetSec + 2) {
+          tune.item.offsetSec = saved.t;
+          const u = new URL(tune.streamUrl, location.origin);
+          u.searchParams.set('t', String(Math.floor(saved.t)));
+          tune.streamUrl = u.pathname + '?' + u.searchParams.toString();
+        }
+        entry.itemId = tune.item.id;
+        entry.expiresAt = Date.now() + Math.max(2000, tune.remainingSec * 1000);
+        currentItemId = tune.item.id;
+        currentExpiresAt = entry.expiresAt;
 
-      if (initial || !sameItem) {
         const isAudio = /^(Audio|AudioBook)$/i.test(tune.item.type || '');
         setAudioMode(isAudio, tune.item);
-        attachStream(video, tune.streamUrl);
-        // chanStep mutes mid-switch so overlapping taps don't layer sound;
-        // after the new source loads we try to come back with sound on.
-        video.muted = false;
+        attachStreamTo(entry, tune.streamUrl);
         showTuneOverlay(tune);
         bugRating.textContent = tune.item.rating || '';
+      } else {
+        // Same item — refresh the schedule window and keep playing.
+        entry.expiresAt = Date.now() + Math.max(2000, tune.remainingSec * 1000);
+        currentExpiresAt = entry.expiresAt;
       }
-      // Always keep the portrait info strip current, even on same-item
-      // refreshes — it's how a phone user sees "what's on".
+      // Always keep the portrait info strip current.
       piTitle.textContent = tune.item.name;
       const subBits = [`CH ${String(tune.channel).padStart(2,'0')} · ${tune.channelName}`];
       if (tune.item.year) subBits.push(tune.item.year);
@@ -513,7 +640,7 @@ async function showPlayer() {
       // while the transcode warms up, and we don't want that to swallow the
       // next user tap.
       loadInFlight = false;
-      if (initial || !sameItem) await tryPlay(myGen);
+      if (!sameItem) await tryPlay(entry, myGen);
       return;
     } finally {
       loadInFlight = false;
@@ -538,41 +665,16 @@ async function showPlayer() {
 
   // Save the DVR resume point every few seconds so returning to the
   // channel later picks up here instead of jumping ahead on the clock.
+  // (Per-element 'ended' / 'error' / 'pause' handlers live on each pool
+  // entry; they already save on pause and no-op when not the active one.)
   clearInterval(state.player.savePoll);
   state.player.savePoll = setInterval(() => {
     if (state.view !== 'player' || switching()) return;
-    if (!currentItemId || !state.player.channel) return;
-    const t = Math.floor(video.currentTime || 0);
-    if (t > 1) writeResume(state.player.channel, currentItemId, t);
+    const e = activeEntry;
+    if (!e || !e.itemId || !state.player.channel) return;
+    const t = Math.floor(e.video.currentTime || 0);
+    if (t > 1) writeResume(state.player.channel, e.itemId, t);
   }, 5000);
-  // Also save on pause (which fires when the user leaves the view, hides
-  // the tab, or hits MENU/GUIDE) so short bounces still round-trip.
-  video.addEventListener('pause', () => {
-    if (!currentItemId || !state.player.channel) return;
-    const t = Math.floor(video.currentTime || 0);
-    if (t > 1) writeResume(state.player.channel, currentItemId, t);
-  });
-
-  // Also react to the natural end of a file. Null the item id first so load()
-  // treats whatever the server returns as a fresh tune — otherwise an item
-  // that ends slightly early (transcode truncation) would match sameItem and
-  // leave us parked on a dead stream. Both handlers no-op while a channel
-  // change is in flight; chanStep intentionally drops the src to kill audio.
-  video.addEventListener('ended', () => {
-    if (switching() || state.view !== 'player') return;
-    // Finished the item — clear its resume so the next tune-in doesn't
-    // seek back to the very end.
-    if (state.player.channel) clearResume(state.player.channel);
-    currentItemId = null;
-    currentExpiresAt = 0;
-    load(false);
-  });
-  video.addEventListener('error', () => setTimeout(() => {
-    if (switching() || state.view !== 'player') return;
-    currentItemId = null;
-    currentExpiresAt = 0;
-    load(false);
-  }, 2000));
 
   state.playerHandlers = {
     up()   { chanStep(+1); },
@@ -628,27 +730,42 @@ function chanStep(dir) {
   if (!chans.length) { go('guide'); return; }
   const idx = chans.findIndex(c => c.number === state.player.channel);
   const next = chans[((idx >= 0 ? idx : 0) + dir + chans.length) % chans.length];
-  // Save the outgoing channel's position before switching away.
-  const outVid = document.getElementById('video');
-  if (outVid && state.player.channel) {
-    const t = Math.floor(outVid.currentTime || 0);
-    const itemId = state.player.lastItemId;
-    if (t > 1 && itemId) writeResume(state.player.channel, itemId, t);
+  // Save the outgoing channel's resume point so a flip beyond the pool's
+  // lifetime still picks up near where the viewer left.
+  if (activeEntry && state.player.channel) {
+    const t = Math.floor(activeEntry.video.currentTime || 0);
+    if (t > 1 && activeEntry.itemId) writeResume(state.player.channel, activeEntry.itemId, t);
   }
   state.player.channel = next.number;
   state.guide.sel = chans.indexOf(next);
 
-  // Live feedback: channel bug flips immediately, even though the actual
+  // Live feedback: the channel bug flips immediately even while the real
   // tune is still debounced. This is the TV-remote feel — the number on
   // screen tracks the button mash.
   const bugNum = document.querySelector('[data-el="bugnum"]');
   if (bugNum) bugNum.textContent = String(next.number).padStart(2, '0');
 
-  // Short mute of the current audio so rapid taps don't layer sound while
-  // the user is still deciding. We don't blow the src away — that detaches
-  // nothing and avoids the self-inflicted 'error' race.
-  const v = document.getElementById('video');
-  if (v) { try { v.muted = true; } catch (_) {} }
+  // If the target channel is already warm in the pool, promote it now
+  // for instant swap — the real load() still runs after the debounce to
+  // catch up with the wall-clock schedule and refresh the info strip.
+  // The outgoing channel's video stays alive in the background (muted
+  // and hidden) so flipping back to it is instant too.
+  const warm = channelPool.get(next.number);
+  if (warm) {
+    if (activeEntry && activeEntry !== warm) {
+      activeEntry.video.hidden = true;
+      activeEntry.video.muted = true;
+      activeEntry.lastSeenAt = Date.now();
+    }
+    warm.video.hidden = false;
+    warm.video.muted = !!state.player.muted;
+    activeEntry = warm;
+    warm.lastSeenAt = Date.now();
+  } else if (activeEntry) {
+    // No warm entry yet — mute the outgoing channel so overlapping taps
+    // don't layer sound while the debounce waits for the real load.
+    try { activeEntry.video.muted = true; } catch (_) {}
+  }
 
   // Debounce the real re-tune. No re-render; the existing player view just
   // asks its own load() to pull the new channel's stream.

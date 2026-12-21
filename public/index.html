@@ -72,7 +72,10 @@
 
   <template id="tpl-player">
     <div class="player">
-      <video id="video" playsinline autoplay></video>
+      <!-- The player keeps up to a few recently-tuned channels alive as
+           hidden siblings here, so flipping back to one is instant and
+           the show kept airing while you were away. -->
+      <div id="video-stage" class="video-stage"></div>
       <!-- Audio-mode cover (shown for audiobooks/music where the video surface
            would be black anyway). -->
       <div class="audio-cover" data-el="audioCover" hidden>

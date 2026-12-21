@@ -373,12 +373,16 @@ body[data-screen="player"] .player-info-strip { display: block; }
 /* ---- player --------------------------------------------------------------- */
 
 .player { position: absolute; inset: 0; z-index: 1; }
+.video-stage { position: absolute; inset: 0; background: #000; }
 .player video {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   object-fit: contain;
   background: #000;
 }
+/* Stashed channels keep running muted in the background, but they must
+   not render above the active one. */
+.player video[hidden] { display: none !important; }
 
 .player-bug {
   position: absolute;
