@@ -553,21 +553,13 @@ body[data-screen="boot"] .pad { display: none; }
 }
 .player-top .player-bug { position: static; margin: 0; }
 
-/* Guide header right-side cluster: chips + PTV brand, aligned with the title. */
-.guide-head { align-items: center; flex-wrap: wrap; gap: 8px; }
-.guide-head-right {
-  display: inline-flex;
-  align-items: center;
+/* Guide header: title left, CRT brand right. Subhead row underneath holds
+   the small action chips so the title bar stays clean. */
+.guide-head { align-items: center; }
+.guide-subhead {
+  display: flex;
   gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-@media (max-width: 820px) {
-  /* Stack the title above the control row so a long title can wrap without
-     colliding with MENU/FULL/PTV. */
-  .guide-head { flex-direction: column; align-items: stretch; gap: 6px; }
-  .guide-head-right { justify-content: space-between; }
-  .guide-head .chip { font-size: 10px; padding: 5px 10px; }
+  align-items: center;
 }
 
 /* Shared chip style — used by the player top band and the guide header. */

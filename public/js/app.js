@@ -46,6 +46,41 @@ async function api(path, init) {
   return r.json();
 }
 
+// Whole-app fullscreen. Module scope so every view (guide chip, player
+// chip, keyboard, whatever) can call it directly. iPhone Safari refuses
+// requestFullscreen on anything but a <video>, so when the API is missing
+// we tell the user to install CRT to the Home Screen — that's the only
+// real whole-app fullscreen on iOS.
+function toggleFullscreen() {
+  const d = document;
+  const el = d.documentElement;
+  const inFs = d.fullscreenElement || d.webkitFullscreenElement;
+  const exit = d.exitFullscreen || d.webkitExitFullscreen;
+  const enter = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (inFs && exit) return exit.call(d);
+  if (!enter) return showToast('For fullscreen: Share → Add to Home Screen, then open CRT from the Home Screen.');
+  const p = enter.call(el);
+  // Chrome/Firefox/Brave/Edge all return a Promise that rejects if the
+  // browser blocks the request. We catch that to surface the hint instead
+  // of letting the unhandled rejection silently vanish.
+  if (p && typeof p.catch === 'function') p.catch(() => {
+    showToast('Fullscreen refused. Try: Share → Add to Home Screen.');
+  });
+}
+
+function showToast(text) {
+  let t = document.querySelector('.crt-toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.className = 'crt-toast';
+    document.body.appendChild(t);
+  }
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove('show'), 4500);
+}
+
 function go(view) {
   state.view = view;
   $body.dataset.screen = view;
@@ -176,8 +211,8 @@ async function showGuide() {
     },
   };
 
-  const gh = $screen.querySelector('.guide-head');
-  if (gh) gh.addEventListener('click', (ev) => {
+  const shell = $screen.querySelector('.guide-shell');
+  if (shell) shell.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-key]');
     if (!btn) return;
     ev.stopPropagation();
@@ -226,34 +261,6 @@ async function showPlayer() {
     if (name === 'chdown') return chanStep(-1);
     if (name === 'fullscreen') return toggleFullscreen();
   });
-
-  function toggleFullscreen() {
-    const d = document;
-    const el = d.documentElement;
-    const inFs = d.fullscreenElement || d.webkitFullscreenElement;
-    const exit = d.exitFullscreen || d.webkitExitFullscreen;
-    const enter = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (inFs && exit) return exit.call(d);
-    // iPhone Safari refuses requestFullscreen on anything but a <video>, so
-    // nag the user to install it as a Home-Screen app instead (they'll get
-    // real whole-app fullscreen that way, no URL bar or tab bar at all).
-    if (!enter) return showToast('For fullscreen on iPhone: Share → Add to Home Screen, then open CRT from the Home Screen.');
-    try { enter.call(el); }
-    catch { showToast('Fullscreen refused by the browser.'); }
-  }
-
-  function showToast(text) {
-    let t = document.querySelector('.crt-toast');
-    if (!t) {
-      t = document.createElement('div');
-      t.className = 'crt-toast';
-      document.body.appendChild(t);
-    }
-    t.textContent = text;
-    t.classList.add('show');
-    clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => t.classList.remove('show'), 4500);
-  }
 
   let currentItemId = null;
   let currentExpiresAt = 0;
@@ -583,8 +590,10 @@ function key(name, payload) {
   const h = activeHandlers() || {};
   if (name === 'number' && typeof h.number === 'function') return h.number(payload);
   if (typeof h[name] === 'function') return h[name]();
-  // Global fallbacks: MENU opens the menu, BACK on most screens leaves.
+  // Global fallbacks: MENU opens the menu, BACK on most screens leaves,
+  // FULLSCREEN works from any view.
   if (name === 'menu') return go('menu');
+  if (name === 'fullscreen') return toggleFullscreen();
   if (name === 'back') {
     if (state.player.channel && state.view !== 'player') return go('player');
     return go('guide');
