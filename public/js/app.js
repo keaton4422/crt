@@ -71,9 +71,32 @@ async function showBoot() {
     state.auth.user = me;
     // After boot, land on the guide — same as a real TV remembering its last channel.
     go('guide');
-  } catch (e) {
-    go('login');
-  }
+    return;
+  } catch (e) { /* fall through to auto-login attempt */ }
+
+  // No session. For this family TV, the default profile is Kids — nobody wants
+  // to walk the kids through a user picker every time. If Kids has no password
+  // (HasPassword: false from publicUsers), log in silently and head to the
+  // guide. Any other situation falls back to the normal sign-in screen.
+  // A fresh sign-out sets `crtNoAuto` so a different user can pick themselves.
+  let noAuto = false;
+  try { noAuto = sessionStorage.getItem('crtNoAuto') === '1'; sessionStorage.removeItem('crtNoAuto'); } catch (_) {}
+  if (noAuto) { go('login'); return; }
+  try {
+    const users = await api('/api/public-users');
+    const kids = (users || []).find(u => u.Name === 'Kids' && !u.HasPassword);
+    if (kids) {
+      const r = await api('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'Kids', password: '' }),
+      });
+      state.auth.user = r.user;
+      go('guide');
+      return;
+    }
+  } catch (e) { /* fall through */ }
+  go('login');
 }
 
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
@@ -205,6 +228,9 @@ async function logout() {
   try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }); } catch (e) { /* ignore */ }
   state.auth.user = null;
   state.player.channel = null;
+  // Suppress the Kids auto-login for the next boot so a different profile can
+  // sign in. The flag is session-scoped — close/reopen and auto-login returns.
+  try { sessionStorage.setItem('crtNoAuto', '1'); } catch (_) {}
   go('login');
 }
 
@@ -293,6 +319,8 @@ async function showPlayer() {
   const audioCoverTitle = $screen.querySelector('[data-el="audioCoverTitle"]');
   const audioCoverSub = $screen.querySelector('[data-el="audioCoverSub"]');
   const controls = $screen.querySelector('[data-el="controls"]');
+  const piTitle = $screen.querySelector('[data-el="piTitle"]');
+  const piSub = $screen.querySelector('[data-el="piSub"]');
 
   // Visible always-on touch controls. Each button has a `data-key` whose name
   // matches the keyboard-remote actions, so one handler covers both inputs.
@@ -406,6 +434,12 @@ async function showPlayer() {
         showTuneOverlay(tune);
         if (initial) showBump(tune.item.rating);
       }
+      // Always keep the portrait info strip current, even on same-item
+      // refreshes — it's how a phone user sees "what's on".
+      piTitle.textContent = tune.item.name;
+      const subBits = [`CH ${String(tune.channel).padStart(2,'0')} · ${tune.channelName}`];
+      if (tune.item.year) subBits.push(tune.item.year);
+      piSub.textContent = subBits.join(' · ');
     } finally {
       loadInFlight = false;
     }
