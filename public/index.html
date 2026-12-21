@@ -53,10 +53,11 @@
     <div class="guide-shell">
       <div class="guide-head">
         <span class="guide-title">PROGRAM GUIDE</span>
-        <span class="guide-brand"><span class="brand-bars"><i></i><i></i><i></i></span>PTV</span>
-      </div>
-      <div class="guide-controls">
-        <button class="pc pc-menu" data-key="menu" aria-label="Menu">MENU</button>
+        <span class="guide-head-right">
+          <button class="chip" data-key="menu" aria-label="Menu">MENU</button>
+          <button class="chip" data-key="fullscreen" aria-label="Fullscreen">FULL</button>
+          <span class="guide-brand"><span class="brand-bars"><i></i><i></i><i></i></span>PTV</span>
+        </span>
       </div>
       <div class="guide-cols"><span>CH</span><span>CHANNEL</span><span>NOW PLAYING</span></div>
       <ol class="guide-list" data-list="guide"></ol>
@@ -76,8 +77,15 @@
           <div class="ac-eq"><i></i><i></i><i></i><i></i><i></i></div>
         </div>
       </div>
-      <!-- Channel bug (brief or persistent, per config). -->
-      <div class="player-bug" data-el="bug"><span class="brand-bars"><i></i><i></i><i></i></span><b data-el="bugnum"></b><span class="bug-rating" data-el="bugrating"></span></div>
+      <!-- Top band: the branded channel bug on the right, control chips on
+           the left. Kept in one row so touch controls aren't scattered. -->
+      <div class="player-top">
+        <span class="player-chips">
+          <button class="chip" data-key="menu" aria-label="Menu">MENU</button>
+          <button class="chip" data-key="fullscreen" aria-label="Fullscreen">FULL</button>
+        </span>
+        <div class="player-bug" data-el="bug"><span class="brand-bars"><i></i><i></i><i></i></span><b data-el="bugnum"></b><span class="bug-rating" data-el="bugrating"></span></div>
+      </div>
       <!-- Portrait-only info strip in the top black band. -->
       <div class="player-info-strip">
         <div class="pi-title" data-el="piTitle"></div>
@@ -101,8 +109,6 @@
           <span class="pc-ico">▼</span><span class="pc-lbl">CH-</span>
         </button>
         <button class="pc pc-guide" data-key="guide" aria-label="Guide">GUIDE</button>
-        <button class="pc pc-menu" data-key="menu" aria-label="Menu">MENU</button>
-        <button class="pc pc-full" data-key="fullscreen" aria-label="Fullscreen">FULL</button>
       </div>
     </div>
   </template>

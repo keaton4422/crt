@@ -176,8 +176,8 @@ async function showGuide() {
     },
   };
 
-  const gc = $screen.querySelector('.guide-controls');
-  if (gc) gc.addEventListener('click', (ev) => {
+  const gh = $screen.querySelector('.guide-head');
+  if (gh) gh.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-key]');
     if (!btn) return;
     ev.stopPropagation();
@@ -212,9 +212,10 @@ async function showPlayer() {
   const piTitle = $screen.querySelector('[data-el="piTitle"]');
   const piSub = $screen.querySelector('[data-el="piSub"]');
 
-  // Visible always-on touch controls. Each button has a `data-key` whose name
-  // matches the keyboard-remote actions, so one handler covers both inputs.
-  controls.addEventListener('click', (ev) => {
+  // Visible always-on touch controls, now spread across .player-top (MENU,
+  // FULL) and .player-controls (CH+/CH-, GUIDE). One listener on the player
+  // root picks up every data-key, so one handler covers them all.
+  playerRoot.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-key]');
     if (!btn) return;
     ev.stopPropagation();
@@ -230,11 +231,28 @@ async function showPlayer() {
     const d = document;
     const el = d.documentElement;
     const inFs = d.fullscreenElement || d.webkitFullscreenElement;
-    if (inFs) {
-      (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-    } else {
-      (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    const exit = d.exitFullscreen || d.webkitExitFullscreen;
+    const enter = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (inFs && exit) return exit.call(d);
+    // iPhone Safari refuses requestFullscreen on anything but a <video>, so
+    // nag the user to install it as a Home-Screen app instead (they'll get
+    // real whole-app fullscreen that way, no URL bar or tab bar at all).
+    if (!enter) return showToast('For fullscreen on iPhone: Share → Add to Home Screen, then open CRT from the Home Screen.');
+    try { enter.call(el); }
+    catch { showToast('Fullscreen refused by the browser.'); }
+  }
+
+  function showToast(text) {
+    let t = document.querySelector('.crt-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.className = 'crt-toast';
+      document.body.appendChild(t);
     }
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => t.classList.remove('show'), 4500);
   }
 
   let currentItemId = null;
