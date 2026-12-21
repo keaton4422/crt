@@ -585,14 +585,11 @@ body[data-screen="boot"] .pad { display: none; }
   font-size: 11px;
 }
 
-/* Floating MENU + BACK chips on the guide screen, same style as player's. */
+/* MENU + BACK chips on the guide screen, sitting between the title row and
+   the column labels so they never overlap the title. */
 .guide-controls {
-  position: absolute;
-  top: 14px;
-  left: 14px;
   display: flex;
   gap: 8px;
-  z-index: 5;
 }
 .guide-controls .pc {
   background: rgba(0, 0, 0, 0.45);
