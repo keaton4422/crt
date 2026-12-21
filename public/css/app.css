@@ -559,11 +559,11 @@ body[data-screen="boot"] .pad { display: none; }
 .remote-fab {
   width: 48px; height: 48px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.72);
+  background: color-mix(in oklab, var(--bg) 70%, #000 30%);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  color: #fff;
+  border: 1.5px solid color-mix(in oklab, var(--fg) 65%, transparent);
+  color: var(--fg);
   display: grid; place-items: center;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
@@ -581,15 +581,18 @@ body[data-screen="boot"] .pad { display: none; }
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: linear-gradient(170deg, #2b2638 0%, #16121f 100%);
-  border: 2px solid rgba(255, 255, 255, 0.35);
+  /* Follows the active theme: dark version of the page bg, with a thin
+     line in the theme's foreground colour, so CLASSIC blue / MATRIX green
+     / SYNTHWAVE pink / MONOCHROME white all look right. */
+  background: color-mix(in oklab, var(--bg) 70%, #000 30%);
+  border: 2px solid color-mix(in oklab, var(--fg) 70%, transparent);
   border-radius: 22px;
   padding: 14px 14px 16px;
   width: 220px;
   box-shadow:
     0 12px 28px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  color: #fff;
+    inset 0 1px 0 color-mix(in oklab, var(--fg) 20%, transparent);
+  color: var(--fg);
   transform-origin: bottom right;
   transition: opacity 180ms ease, transform 180ms ease;
 }
@@ -605,9 +608,10 @@ body[data-screen="boot"] .pad { display: none; }
 .remote-brand {
   display: flex; align-items: center; justify-content: center; gap: 6px;
   padding: 4px 0 6px;
-  border-bottom: 1px dashed rgba(255, 255, 255, 0.18);
+  border-bottom: 1px dashed color-mix(in oklab, var(--fg) 25%, transparent);
   font: 700 12px/1 var(--mono);
   letter-spacing: 0.2em;
+  color: var(--fg);
 }
 .remote-brand b { font-style: normal; }
 .remote-brand .brand-bars { height: 10px; }
@@ -621,35 +625,34 @@ body[data-screen="boot"] .pad { display: none; }
 .remote-col {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 6px;
-  background: rgba(0, 0, 0, 0.35);
+  background: color-mix(in oklab, var(--bg) 60%, #000 40%);
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid color-mix(in oklab, var(--fg) 15%, transparent);
 }
 .remote-lbl {
   font: 700 10px/1 var(--mono);
   letter-spacing: 0.18em;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in oklab, var(--fg) 75%, transparent);
   padding: 2px 0;
 }
-.remote-col-ch .rk { background: rgba(255, 102, 170, 0.18); border-color: rgba(255, 102, 170, 0.55); }
-.remote-col-ch .rk:active { background: rgba(255, 102, 170, 0.35); }
-.remote-col-vol .rk { background: rgba(102, 180, 255, 0.18); border-color: rgba(102, 180, 255, 0.55); }
-.remote-col-vol .rk:active { background: rgba(102, 180, 255, 0.35); }
 
 .rk {
   width: 44px; height: 42px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: color-mix(in oklab, var(--fg) 8%, transparent);
+  border: 1px solid color-mix(in oklab, var(--fg) 45%, transparent);
   border-radius: 10px;
-  color: #fff;
+  color: var(--fg);
   display: grid; place-items: center;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background 150ms ease, transform 120ms ease;
   padding: 0;
 }
-.rk:hover { background: rgba(255, 255, 255, 0.12); }
-.rk:active { transform: scale(0.94); }
+.rk:hover { background: color-mix(in oklab, var(--fg) 18%, transparent); }
+.rk:active {
+  transform: scale(0.94);
+  background: color-mix(in oklab, var(--fg) 28%, transparent);
+}
 .rk svg { width: 22px; height: 22px; display: block; color: inherit; }
 
 .rk-wide {
@@ -662,13 +665,13 @@ body[data-screen="boot"] .pad { display: none; }
 .rk-wide svg { width: 18px; height: 18px; }
 
 .rk-mute {
-  background: rgba(255, 220, 90, 0.18);
-  border-color: rgba(255, 220, 90, 0.55);
+  background: color-mix(in oklab, var(--fg) 14%, transparent);
+  border-color: color-mix(in oklab, var(--fg) 60%, transparent);
 }
-.rk-mute:active { background: rgba(255, 220, 90, 0.35); }
 .remote.is-muted .rk-mute {
-  background: rgba(255, 80, 80, 0.28);
-  border-color: rgba(255, 110, 110, 0.75);
+  background: color-mix(in oklab, var(--fg) 30%, transparent);
+  border-color: var(--fg);
+  text-decoration: line-through;
 }
 .remote.is-muted .rk-mute .mute-x { display: inline; }
 .remote.is-muted .rk-mute .mute-waves { display: none !important; }
@@ -707,9 +710,10 @@ body[data-screen="boot"] .pad { display: none; }
 .vol-bar.show { opacity: 1; }
 .vol-bar > i {
   display: block; height: 100%;
-  background: linear-gradient(90deg, #ff66aa, #66b4ff);
+  background: var(--fg);
   transition: width 120ms ease;
 }
+.vol-bar { border-color: color-mix(in oklab, var(--fg) 55%, transparent); }
 
 /* One-row guide header: CRT logo, PROGRAM GUIDE title, then MENU + FULL
    chips, all in a single row so nothing wraps and nothing floats below. */
