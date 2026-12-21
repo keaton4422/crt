@@ -37,7 +37,7 @@ function render(tplId) {
 
 async function api(path, init) {
   const r = await fetch(path, { credentials: 'same-origin', ...(init || {}) });
-  if (r.status === 401) { state.auth.user = null; go('login'); throw new Error('unauth'); }
+  if (r.status === 401) { throw new Error('unauth'); }
   if (!r.ok) {
     let msg = `HTTP ${r.status}`;
     try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (_) { /* ignore */ }
@@ -64,39 +64,10 @@ function go(view) {
 
 async function showBoot() {
   render('tpl-boot');
-  // Show the splash for a beat, then try to detect an existing session.
+  // Just a splash, then straight to the guide. CRT is a shared TV: no login,
+  // no profile picker — turn it on and it's playing.
   await delay(1200);
-  try {
-    const me = await api('/api/me');
-    state.auth.user = me;
-    // After boot, land on the guide — same as a real TV remembering its last channel.
-    go('guide');
-    return;
-  } catch (e) { /* fall through to auto-login attempt */ }
-
-  // No session. For this family TV, the default profile is Kids — nobody wants
-  // to walk the kids through a user picker every time. If Kids has no password
-  // (HasPassword: false from publicUsers), log in silently and head to the
-  // guide. Any other situation falls back to the normal sign-in screen.
-  // A fresh sign-out sets `crtNoAuto` so a different user can pick themselves.
-  let noAuto = false;
-  try { noAuto = sessionStorage.getItem('crtNoAuto') === '1'; sessionStorage.removeItem('crtNoAuto'); } catch (_) {}
-  if (noAuto) { go('login'); return; }
-  try {
-    const users = await api('/api/public-users');
-    const kids = (users || []).find(u => u.Name === 'Kids' && !u.HasPassword);
-    if (kids) {
-      const r = await api('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'Kids', password: '' }),
-      });
-      state.auth.user = r.user;
-      go('guide');
-      return;
-    }
-  } catch (e) { /* fall through */ }
-  go('login');
+  go('guide');
 }
 
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
@@ -213,19 +184,18 @@ function showMenu() {
     else if (act === 'settings') go('settings');
     else if (act === 'channel-settings') go('channel-settings');
     else if (act === 'drive') go('drive');
-    else if (act === 'power') logout();
     else if (act === 'back') go('player');
   }
+  const N = list.querySelectorAll('li').length;
   state.menuHandlers = {
-    up()   { sel = (sel - 1 + 6) % 6; paint(); },
-    down() { sel = (sel + 1) % 6; paint(); },
+    up()   { sel = (sel - 1 + N) % N; paint(); },
+    down() { sel = (sel + 1) % N; paint(); },
     ok()   { const li = list.querySelectorAll('li')[sel]; choose(li.dataset.act); },
     back() { go(state.player.channel ? 'player' : 'guide'); },
   };
 }
 
 async function logout() {
-  try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }); } catch (e) { /* ignore */ }
   state.auth.user = null;
   state.player.channel = null;
   // Suppress the Kids auto-login for the next boot so a different profile can
@@ -379,16 +349,25 @@ async function showPlayer() {
     state.player.bugTimer = setTimeout(() => bug.classList.remove('show'), 5000);
   }
 
-  async function tryPlay() {
+  // Every call to load() increments this, and tryPlay captures it. If a
+  // newer load comes in while we're still awaiting play() (very common on
+  // rapid channel switches, because video.play() is a long-lived promise),
+  // the stale tryPlay must bail — otherwise its catch-branch mutes the
+  // element the newer load is working on.
+  let loadGen = 0;
+  async function tryPlay(gen) {
     try {
       await video.play();
       return true;
     } catch (e) {
+      if (gen !== loadGen) return false;
       // Autoplay with sound blocked. Fall back to muted + arm a one-click
       // "unmute" the user triggers by tapping anywhere on the player.
       try {
+        if (gen !== loadGen) return false;
         video.muted = true;
         await video.play();
+        if (gen !== loadGen) return false;
         const unmute = () => {
           video.muted = false;
           video.volume = 1;
@@ -411,8 +390,10 @@ async function showPlayer() {
     // element and plays audio invisibly in the background.
     if (video !== document.getElementById('video')) return;
     loadInFlight = true;
+    const myGen = ++loadGen;
     try {
       const tune = await fetchNow();
+      if (myGen !== loadGen) return; // a newer load() superseded us
       if (!tune) {
         if ((attempts || 0) >= 3 && initial) {
           // Channel truly empty on first load — bounce back to the guide so
@@ -448,7 +429,7 @@ async function showPlayer() {
       // while the transcode warms up, and we don't want that to swallow the
       // next user tap.
       loadInFlight = false;
-      if (initial || !sameItem) await tryPlay();
+      if (initial || !sameItem) await tryPlay(myGen);
       return;
     } finally {
       loadInFlight = false;

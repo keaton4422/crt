@@ -14,8 +14,14 @@ services:
       # on Docker Desktop and the Linux server.
       JELLYFIN_URL: "http://host.docker.internal:8096"
       PORT: "1238"
-      # Cloudflare terminates TLS — the cookie stays non-secure inside the
-      # tunnel. Set to 1 if you ever serve this straight out over HTTPS.
+      # The Jellyfin user CRT signs in as for the whole server. Everyone who
+      # loads the site watches as this account — like a TV wired to one feed.
+      # Point this at a passwordless profile (default: Kids) scoped to what
+      # the public should see.
+      CRT_JELLYFIN_USER: "${CRT_JELLYFIN_USER:-Kids}"
+      CRT_JELLYFIN_PASS: "${CRT_JELLYFIN_PASS:-}"
+      # The config bind mount below lands at /config, not /app/config.
+      CRT_CONFIG_DIR: "/config"
       CRT_SECURE_COOKIE: "0"
     extra_hosts:
       - "host.docker.internal:host-gateway"
