@@ -7,11 +7,9 @@
   <style>
     html, body { margin: 0; padding: 0; height: 100%; background: #000; color: #fff;
       font-family: ui-monospace, monospace; overflow: hidden; }
-    #view { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
     .boot { position: fixed; inset: 0; display: grid; place-items: center;
       background: radial-gradient(1200px 800px at 50% 40%, #111 0%, #000 70%);
-      transition: opacity 400ms ease; z-index: 2; }
-    .boot.gone { opacity: 0; pointer-events: none; }
+      z-index: 2; }
     .brand { display: inline-flex; align-items: center; gap: 20px;
       font: 800 108px/1 ui-monospace, monospace; letter-spacing: 0.12em;
       padding: 26px 40px; border: 4px solid #fff; border-radius: 14px; }
@@ -22,34 +20,28 @@
     .boot small { display: block; margin-top: 22px; text-align: center;
       opacity: 0.6; letter-spacing: 0.3em; font-size: 20px; }
     .err { position: fixed; left: 40px; right: 40px; bottom: 40px;
-      font-size: 22px; color: #f88; display: none; }
+      font-size: 22px; color: #f88; display: none; text-align: center; }
     .err.show { display: block; }
   </style>
 </head>
 <body>
-  <iframe id="view" allow="autoplay *; fullscreen *" allowfullscreen></iframe>
-
   <div class="boot" id="boot">
     <div>
       <div class="brand"><span class="bars"><i></i><i></i><i></i></span>CRT</div>
       <small id="boot-msg">TUNING IN…</small>
     </div>
   </div>
-
   <div class="err" id="err"></div>
 
   <script>
-    // webOS lives on the home LAN and has access to the admin tv.lan twin.
-    // Each household's TVs can edit this before packaging to point somewhere
-    // else: crt.server4422.org for the kids feed, or an IP if Pi-hole DNS
-    // doesn't resolve tv.lan on the TV.
+    // The CRT server sends frame-ancestors 'none', so we can't iframe it.
+    // Instead the webOS app's own webview navigates straight to the CRT
+    // origin — the wrapper exists only to pick which origin is reachable.
     const TARGETS = [
       'http://tv.lan/',
       'https://crt.server4422.org/',
     ];
 
-    const view = document.getElementById('view');
-    const boot = document.getElementById('boot');
     const bootMsg = document.getElementById('boot-msg');
     const err = document.getElementById('err');
 
@@ -61,32 +53,13 @@
       }
       const url = TARGETS[i];
       bootMsg.textContent = 'CONNECTING TO ' + url.replace(/^https?:\/\//, '').replace(/\/$/, '').toUpperCase();
-      // Prefer fetch-check so a DNS failure on tv.lan doesn't hang the iframe
-      // forever in the TV browser. 1200 ms is enough on the LAN and fails fast
-      // for the fallback to kick in.
       const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), 1200);
+      const t = setTimeout(() => ctl.abort(), 1500);
+      // no-cors so the LAN server doesn't need CORS headers for the probe.
       fetch(url, { method: 'GET', mode: 'no-cors', signal: ctl.signal })
-        .then(() => { clearTimeout(t); load(url); })
+        .then(() => { clearTimeout(t); window.location.replace(url); })
         .catch(() => { clearTimeout(t); tryTarget(i + 1); });
     }
-
-    function load(url) {
-      view.src = url;
-      view.addEventListener('load', () => boot.classList.add('gone'), { once: true });
-      // Fallback — some webOS webviews don't fire a reliable load for third-
-      // party origins. Hide the splash after 4 s no matter what.
-      setTimeout(() => boot.classList.add('gone'), 4000);
-    }
-
-    // webOS remote: forward Back as a browser back inside the iframe (same-origin
-    // only; cross-origin is blocked by the browser, which is fine — the UI
-    // handles its own Back there).
-    window.addEventListener('keydown', (ev) => {
-      if (ev.keyCode === 461 /* webOS Back */) {
-        try { view.contentWindow.history.back(); } catch (_) {}
-      }
-    });
 
     tryTarget(0);
   </script>
