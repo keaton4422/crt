@@ -37,8 +37,10 @@
     // The CRT server sends frame-ancestors 'none', so we can't iframe it.
     // Instead the webOS app's own webview navigates straight to the CRT
     // origin — the wrapper exists only to pick which origin is reachable.
+    // Kids feed is the default for the TVs in every household, Keaton's
+    // included — the adult twin stays browser-only (tv.lan on the LAN or
+    // tv.server4422.org if we tunnel it later).
     const TARGETS = [
-      'http://tv.lan/',
       'https://crt.server4422.org/',
     ];
 
