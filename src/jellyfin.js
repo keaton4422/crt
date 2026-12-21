@@ -93,28 +93,59 @@ export class JellyfinClient {
   }
 
   // Every playable item in a library, with the fields we need for scheduling
-  // (RunTimeTicks) and display (title, year, rating, images).
+  // (RunTimeTicks) and display (title, year, rating, images). Audio and
+  // AudioBook land here too — a <video> element plays them as audio-only, so
+  // the Family Books library becomes a listen-while-you-wait channel.
   async libraryItems(userId, parentId, token, deviceId) {
-    const fields = 'Overview,PremiereDate,ProductionYear,RunTimeTicks,OfficialRating,ParentIndexNumber,IndexNumber';
+    const fields = 'Overview,PremiereDate,ProductionYear,RunTimeTicks,OfficialRating,ParentIndexNumber,IndexNumber,AlbumArtist,Album';
     const url = `/Users/${userId}/Items?ParentId=${encodeURIComponent(parentId)}` +
-                `&IncludeItemTypes=Movie,Episode,Video,MusicVideo` +
+                `&IncludeItemTypes=Movie,Episode,Video,MusicVideo,Audio,AudioBook` +
                 `&Recursive=true&Fields=${fields}&EnableUserData=false&EnableImages=false` +
                 `&Limit=5000`;
     const j = await this._get(url, token, deviceId);
     return (j && j.Items) || [];
   }
 
-  // A direct video URL the <video> tag can play. We pass the user's token
-  // through the query string because <video src="…"> can't carry auth headers.
-  streamUrl(itemId, token, startSeconds) {
-    const params = new URLSearchParams({
+  // Give the browser two URLs: an HLS manifest (so Jellyfin can transcode a
+  // .mkv on the fly to something a phone browser can play) and a raw-stream
+  // fallback for when hls.js isn't loaded. Audio items route through /Audio,
+  // which direct-plays mp3/m4a/m4b without transcoding.
+  streamUrl(itemId, token, startSeconds, isAudio) {
+    if (isAudio) {
+      // /universal needs a device profile to decide what to transcode;
+      // stream.mp3 just returns the file as MP3 (transcoding if the source is
+      // m4a/m4b/flac). Fine for audiobooks and music.
+      const params = new URLSearchParams({
+        api_key: token,
+        AudioCodec: 'mp3',
+        AudioBitrate: '192000',
+      });
+      if (startSeconds && startSeconds > 0) {
+        params.set('StartTimeTicks', String(Math.floor(startSeconds * 1e7)));
+      }
+      return `${this.base}/Audio/${itemId}/stream.mp3?${params.toString()}`;
+    }
+    // Progressive MP4. Jellyfin transcodes a .mkv (or anything else) into a
+    // muxed MP4 the browser can play. The server proxies the bytes so the
+    // whole experience stays same-origin: no CSP widening, no CORS on the
+    // Jellyfin side, works identically on LAN and through Cloudflare.
+    const p = new URLSearchParams({
       api_key: token,
-      Static: 'true',
+      Container: 'mp4',
+      VideoCodec: 'h264',
+      AudioCodec: 'aac',
+      VideoBitrate: '8000000',
+      AudioBitrate: '192000',
+      MaxAudioChannels: '2',
+      TranscodingMaxAudioChannels: '2',
+      'h264-profile': 'high,main,baseline',
+      'h264-level': '41',
+      SubtitleMethod: 'Encode',
     });
     if (startSeconds && startSeconds > 0) {
-      params.set('StartTimeTicks', String(Math.floor(startSeconds * 1e7)));
+      p.set('StartTimeTicks', String(Math.floor(startSeconds * 1e7)));
     }
-    return `${this.base}/Videos/${itemId}/stream?${params.toString()}`;
+    return `${this.base}/Videos/${itemId}/stream.mp4?${p.toString()}`;
   }
 
   imageUrl(itemId, type, maxHeight) {

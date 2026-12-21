@@ -30,9 +30,30 @@ const COOKIE_MAX = 30 * 24 * 3600 * 1000; // 30 days
 
 const jf = new JellyfinClient(JELLYFIN_URL);
 const app = express();
-app.set('trust proxy', true);
+// Only trust the loopback hop in front of us (nginx on the same host). The
+// wider "trust proxy: true" would let any X-Forwarded-For through.
+app.set('trust proxy', 'loopback');
 app.use(express.json({ limit: '32kb' }));
 app.use(cookieParser());
+
+// Plain security defaults for a public-facing app. Nothing exotic: no third-
+// party frames, no MIME sniffing, and only send the Referer to our own origin.
+app.use((req, res, next) => {
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy',
+    "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; " +
+    "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; " +
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  next();
+});
+
+// Jellyfin item IDs are 32-char hex strings. Any route that interpolates one
+// into a URL path checks this first: a stray "/" or "../" could rewrite the
+// Jellyfin endpoint we hit.
+const ITEM_ID_RE = /^[a-f0-9]{32}$/i;
+const ALLOWED_IMAGE_TYPES = new Set(['Primary', 'Backdrop', 'Thumb', 'Logo', 'Banner', 'Art']);
 
 // ---- auth helpers -----------------------------------------------------------
 
@@ -170,7 +191,9 @@ app.get('/api/channel/:n/now', requireAuth, async (req, res) => {
     const tune = currentForTune(ch, Date.now());
     if (!tune) return res.status(503).json({ error: 'channel empty' });
     // Give the browser a same-origin URL it can play without juggling tokens.
-    tune.streamUrl = `/stream/${encodeURIComponent(tune.item.id)}?t=${Math.floor(tune.item.offsetSec)}`;
+    // The audio flag routes to the right Jellyfin endpoint on /stream.
+    const isAudio = /^(Audio|AudioBook)$/i.test(tune.item.type || '');
+    tune.streamUrl = `/stream/${encodeURIComponent(tune.item.id)}?t=${Math.floor(tune.item.offsetSec)}${isAudio ? '&a=1' : ''}`;
     res.json({ ...tune, serverTime: Date.now() });
   } catch (e) {
     res.status(502).json({ error: 'Jellyfin lookup failed' });
@@ -181,15 +204,41 @@ app.get('/api/channel/:n/now', requireAuth, async (req, res) => {
 // from throwing on cross-origin preflight for <video>, and hides the user's
 // Jellyfin token from the address bar (it moves into the redirect target's
 // api_key param, which is standard for Jellyfin direct-play URLs).
-app.get('/stream/:itemId', requireAuth, (req, res) => {
+// Stream proxy: pull bytes from Jellyfin and forward them to the browser so
+// the <video> stays same-origin. Range requests pass through so seeking works.
+app.get('/stream/:itemId', requireAuth, async (req, res) => {
+  if (!ITEM_ID_RE.test(req.params.itemId)) return res.status(400).end();
   const start = Math.max(0, Number(req.query.t) || 0);
-  const url = jf.streamUrl(req.params.itemId, req.session.token, start);
-  res.redirect(302, url);
+  const isAudio = req.query.a === '1';
+  const target = jf.streamUrl(req.params.itemId, req.session.token, start, isAudio);
+  const headers = {};
+  if (req.headers.range) headers.range = req.headers.range;
+  // iOS Safari won't send a cookie, but passes User-Agent — Jellyfin uses UA
+  // for its direct-play heuristics, so forward it.
+  if (req.headers['user-agent']) headers['user-agent'] = req.headers['user-agent'];
+  try {
+    const upstream = await fetch(target, { headers });
+    // Pipe only the headers the browser needs for video playback.
+    const passthrough = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control'];
+    passthrough.forEach(h => {
+      const v = upstream.headers.get(h);
+      if (v) res.setHeader(h, v);
+    });
+    res.status(upstream.status);
+    if (!upstream.body) return res.end();
+    // Node 20: the fetch body is a Web ReadableStream; Node can pipe it.
+    const { Readable } = await import('node:stream');
+    Readable.fromWeb(upstream.body).pipe(res);
+  } catch (e) {
+    res.status(502).end();
+  }
 });
 
 // Poster/image passthrough for the guide (tiny images, no concurrency worries).
 app.get('/img/:itemId', requireAuth, async (req, res) => {
+  if (!ITEM_ID_RE.test(req.params.itemId)) return res.status(400).end();
   const type = (req.query.type && String(req.query.type)) || 'Primary';
+  if (!ALLOWED_IMAGE_TYPES.has(type)) return res.status(400).end();
   const h = Math.max(32, Math.min(720, Number(req.query.h) || 240));
   res.redirect(302, jf.imageUrl(req.params.itemId, type, h));
 });

@@ -75,6 +75,15 @@
   <template id="tpl-player">
     <div class="player">
       <video id="video" playsinline autoplay></video>
+      <!-- Audio-mode cover (shown for audiobooks/music where the video surface
+           would be black anyway). -->
+      <div class="audio-cover" data-el="audioCover" hidden>
+        <div>
+          <div class="ac-title" data-el="audioCoverTitle"></div>
+          <div class="ac-sub" data-el="audioCoverSub"></div>
+          <div class="ac-eq"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
       <!-- Channel bug (brief or persistent, per config). -->
       <div class="player-bug" data-el="bug"><span class="brand-bars"><i></i><i></i><i></i></span><b data-el="bugnum"></b></div>
       <!-- Tuning overlay (the big "CH 03" splash you see when you change a channel). -->
@@ -94,6 +103,7 @@
           <div class="bump-chip">IN STEREO WHERE AVAILABLE</div>
         </div>
       </div>
+      <div class="player-tap-hint" data-el="tapHint">TAP ANYWHERE FOR GUIDE</div>
     </div>
   </template>
 

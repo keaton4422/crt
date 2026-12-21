@@ -17,6 +17,8 @@ const state = {
 };
 
 applyTheme(state.theme);
+// Pad preference persists across reloads.
+try { if (localStorage.getItem('crtPad') === '1') document.body.classList.add('show-pad'); } catch (_) {}
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -277,6 +279,7 @@ async function tune(number) {
 async function showPlayer() {
   if (!state.player.channel) { go('guide'); return; }
   render('tpl-player');
+  const playerRoot = $screen.querySelector('.player');
   const video = $screen.querySelector('#video');
   const bug = $screen.querySelector('[data-el="bug"]');
   const bugNum = $screen.querySelector('[data-el="bugnum"]');
@@ -286,9 +289,37 @@ async function showPlayer() {
   const tuneTitle = $screen.querySelector('[data-el="tuneTitle"]');
   const bump = $screen.querySelector('[data-el="bump"]');
   const bumpRating = $screen.querySelector('[data-el="bumpRating"]');
+  const audioCover = $screen.querySelector('[data-el="audioCover"]');
+  const audioCoverTitle = $screen.querySelector('[data-el="audioCoverTitle"]');
+  const audioCoverSub = $screen.querySelector('[data-el="audioCoverSub"]');
+  const tapHint = $screen.querySelector('[data-el="tapHint"]');
+
+  // Tap anywhere on the player (not on the bug/menu) to open the guide. On
+  // mobile this is the main way out when the pad is hidden.
+  playerRoot.addEventListener('click', (ev) => {
+    if (ev.target.closest('.player-bug, .pad, .rating-bump, .tune-card')) return;
+    go('guide');
+  });
+  // Fade in a one-time hint so users know tap exits.
+  tapHint.classList.add('show');
+  setTimeout(() => tapHint.classList.remove('show'), 2500);
 
   let currentItemId = null;
   let currentExpiresAt = 0;
+  let loadInFlight = false;
+  // iOS blocks autoplay with sound. If the first play() rejects, retry muted
+  // and surface a one-tap "sound on" hint.
+  function setAudioMode(isAudio, item) {
+    playerRoot.classList.toggle('audio-mode', !!isAudio);
+    audioCover.hidden = !isAudio;
+    if (isAudio && item) {
+      audioCoverTitle.textContent = item.name || '';
+      const bits = [];
+      if (item.year) bits.push(item.year);
+      if (item.seriesName) bits.push(item.seriesName);
+      audioCoverSub.textContent = bits.join(' · ');
+    }
+  }
 
   async function fetchNow() {
     try {
@@ -321,29 +352,66 @@ async function showPlayer() {
     state.player.bumpTimer = setTimeout(() => { bump.hidden = true; }, 2000);
   }
 
-  async function load(initial) {
-    const tune = await fetchNow();
-    if (!tune) {
-      setTimeout(() => load(initial), 3000);
-      return;
+  async function tryPlay() {
+    try {
+      await video.play();
+      return true;
+    } catch (e) {
+      // Autoplay with sound blocked. Fall back to muted + arm a one-click
+      // "unmute" the user triggers by tapping anywhere on the player.
+      try {
+        video.muted = true;
+        await video.play();
+        const unmute = () => {
+          video.muted = false;
+          video.volume = 1;
+          playerRoot.removeEventListener('click', unmute, true);
+        };
+        playerRoot.addEventListener('click', unmute, true);
+        return true;
+      } catch (_) {
+        return false;
+      }
     }
-    const sameItem = tune.item.id === currentItemId;
-    currentItemId = tune.item.id;
-    currentExpiresAt = Date.now() + Math.max(2000, tune.remainingSec * 1000);
+  }
 
-    if (initial || !sameItem) {
-      video.src = tune.streamUrl;
-      video.muted = initial === 'muted'; // iOS autoplay sometimes needs this
-      try { await video.play(); } catch (e) { /* user gesture needed; wait */ }
-      showTuneOverlay(tune);
-      if (initial) showBump(tune.item.rating);
+  async function load(initial, attempts) {
+    if (loadInFlight) return;
+    loadInFlight = true;
+    try {
+      const tune = await fetchNow();
+      if (!tune) {
+        if ((attempts || 0) >= 3 && initial) {
+          // Channel truly empty on first load — bounce back to the guide so
+          // nothing hangs.
+          go('guide');
+          return;
+        }
+        setTimeout(() => { loadInFlight = false; load(initial, (attempts || 0) + 1); }, 2500);
+        return; // leave loadInFlight set until retry fires
+      }
+      const sameItem = tune.item.id === currentItemId;
+      currentItemId = tune.item.id;
+      currentExpiresAt = Date.now() + Math.max(2000, tune.remainingSec * 1000);
+
+      if (initial || !sameItem) {
+        const isAudio = /^(Audio|AudioBook)$/i.test(tune.item.type || '');
+        setAudioMode(isAudio, tune.item);
+        video.src = tune.streamUrl;
+        video.load();
+        await tryPlay();
+        showTuneOverlay(tune);
+        if (initial) showBump(tune.item.rating);
+      }
+    } finally {
+      loadInFlight = false;
     }
   }
 
   await load('first');
 
-  // Light poll to catch item-boundary transitions even if the <video> doesn't
-  // naturally end (direct-play with no seek metadata, bad file duration, etc.).
+  // Watchdog: catch item-boundary transitions even if the <video> doesn't
+  // fire 'ended' (direct-play, bad duration, network blip, etc.).
   clearInterval(state.player.poll);
   state.player.poll = setInterval(() => {
     if (state.view !== 'player') return;
@@ -400,6 +468,7 @@ const SETTINGS_TREE = {
       { label: 'SOUND', value: '', act: 'sub:sound' },
       { label: 'SCREEN', value: '', act: 'sub:screen' },
       { label: 'THEME', value: () => state.theme.toUpperCase(), act: 'sub:theme' },
+      { label: 'ON-SCREEN REMOTE', value: () => document.body.classList.contains('show-pad') ? 'ON' : 'OFF', act: 'toggle-pad' },
       { label: 'RESTART PLAYER', value: '', act: 'restart' },
       { label: 'FACTORY RESET', value: '', act: 'reset' },
       { label: 'POWER', value: '', act: 'power' },
@@ -477,6 +546,12 @@ function doSettingsAct() {
   if (act === 'reset') { try { localStorage.clear(); } catch (_) {} applyTheme('classic'); paintSettings(); return; }
   if (act === 'restart') { location.reload(); return; }
   if (act === 'cycle-theme') { cycleTheme(+1); paintSettings(); return; }
+  if (act === 'toggle-pad') {
+    document.body.classList.toggle('show-pad');
+    try { localStorage.setItem('crtPad', document.body.classList.contains('show-pad') ? '1' : '0'); } catch (_) {}
+    paintSettings();
+    return;
+  }
   if (act.startsWith('sub:')) {
     state.settings.stack.push({ node: act.slice(4), sel: 0 });
     paintSettings();
