@@ -528,17 +528,9 @@ body[data-screen="boot"] .pad { display: none; }
 .player-controls .pc-ch-up { top: calc(50% - 64px); }
 .player-controls .pc-ch-dn { top: calc(50% + 8px); }
 
-/* Guide button, centered on the bottom edge. */
-.player-controls .pc-guide {
-  left: 50%; transform: translateX(-50%);
-  bottom: 14px;
-  padding: 10px 20px;
-  font-size: clamp(12px, 1.8vh, 15px);
-}
-.player-controls .pc-guide:active { transform: translateX(-50%) scale(0.95); }
-
-/* Top band on the player: MENU/FULL chips on the left, channel bug on the
-   right, in one quiet row so the viewing area stays clean. */
+/* Top band on the player: GUIDE/MENU/FULL chips on the left, channel bug on
+   the right, in one quiet row so the viewing area stays clean. Respects the
+   iOS safe-area so the notch/dynamic island doesn't eat the chips. */
 .player-top {
   position: absolute;
   top: 0; left: 0; right: 0;
@@ -546,7 +538,7 @@ body[data-screen="boot"] .pad { display: none; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) calc(env(safe-area-inset-right, 0px) + 16px) 14px calc(env(safe-area-inset-left, 0px) + 16px);
   z-index: 4;
   pointer-events: none;
 }
@@ -559,7 +551,18 @@ body[data-screen="boot"] .pad { display: none; }
 
 /* Guide header: title left, CRT brand right. Subhead row underneath holds
    the small action chips so the title bar stays clean. */
-.guide-head { align-items: center; }
+.guide-head { align-items: center; gap: 12px; }
+/* Keep the title on one line even on narrow mobile viewports: let the
+   browser shrink it with clamp() rather than wrap under the CRT logo. */
+.guide-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: clamp(16px, 5.5vw, 44px);
+}
+.guide-brand { flex: 0 0 auto; }
 .guide-subhead {
   display: flex;
   gap: 8px;
@@ -622,5 +625,4 @@ body[data-screen="boot"] .pad { display: none; }
 /* Mobile: a bit bigger tap targets. */
 @media (max-width: 820px) {
   .player-controls .pc-ch   { width: 64px; height: 64px; }
-  .player-controls .pc-guide { padding: 14px 28px; font-size: 14px; }
 }
