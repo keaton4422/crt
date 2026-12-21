@@ -451,7 +451,22 @@ async function showPlayer() {
       }
       const sameItem = tune.item.id === currentItemId;
       currentItemId = tune.item.id;
+      // Mirror onto module-scope state so chanStep (outside this closure)
+      // can save the resume position for the channel we're leaving.
+      state.player.lastItemId = tune.item.id;
       currentExpiresAt = Date.now() + Math.max(2000, tune.remainingSec * 1000);
+
+      // DVR-style resume: if we have a saved position for this channel on
+      // the same item, prefer whichever is further along — the saved spot
+      // (so you keep watching where you were) or the wall-clock offset
+      // (so leaving for hours still catches you up). We never go backward.
+      const saved = readResume(tune.channel);
+      if (saved && saved.itemId === tune.item.id && saved.t > tune.item.offsetSec + 2) {
+        tune.item.offsetSec = saved.t;
+        const u = new URL(tune.streamUrl, location.origin);
+        u.searchParams.set('t', String(Math.floor(saved.t)));
+        tune.streamUrl = u.pathname + '?' + u.searchParams.toString();
+      }
 
       if (initial || !sameItem) {
         const isAudio = /^(Audio|AudioBook)$/i.test(tune.item.type || '');
@@ -497,6 +512,23 @@ async function showPlayer() {
     if (Date.now() + 500 > currentExpiresAt) load(false);
   }, 5000);
 
+  // Save the DVR resume point every few seconds so returning to the
+  // channel later picks up here instead of jumping ahead on the clock.
+  clearInterval(state.player.savePoll);
+  state.player.savePoll = setInterval(() => {
+    if (state.view !== 'player' || switching()) return;
+    if (!currentItemId || !state.player.channel) return;
+    const t = Math.floor(video.currentTime || 0);
+    if (t > 1) writeResume(state.player.channel, currentItemId, t);
+  }, 5000);
+  // Also save on pause (which fires when the user leaves the view, hides
+  // the tab, or hits MENU/GUIDE) so short bounces still round-trip.
+  video.addEventListener('pause', () => {
+    if (!currentItemId || !state.player.channel) return;
+    const t = Math.floor(video.currentTime || 0);
+    if (t > 1) writeResume(state.player.channel, currentItemId, t);
+  });
+
   // Also react to the natural end of a file. Null the item id first so load()
   // treats whatever the server returns as a fresh tune — otherwise an item
   // that ends slightly early (transcode truncation) would match sameItem and
@@ -504,6 +536,9 @@ async function showPlayer() {
   // change is in flight; chanStep intentionally drops the src to kill audio.
   video.addEventListener('ended', () => {
     if (switching() || state.view !== 'player') return;
+    // Finished the item — clear its resume so the next tune-in doesn't
+    // seek back to the very end.
+    if (state.player.channel) clearResume(state.player.channel);
     currentItemId = null;
     currentExpiresAt = 0;
     load(false);
@@ -541,11 +576,41 @@ function pushDigit(d) {
   }, 900);
 }
 
+// DVR resume: one entry per channel in localStorage, with a 48h TTL so a
+// position that's hours stale doesn't resurrect a since-rotated playlist.
+const RESUME_TTL_MS = 48 * 60 * 60 * 1000;
+function resumeKey(channel) { return 'crtResume:' + channel; }
+function readResume(channel) {
+  try {
+    const raw = localStorage.getItem(resumeKey(channel));
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    if (!v || !v.itemId || typeof v.t !== 'number') return null;
+    if (Date.now() - (v.ts || 0) > RESUME_TTL_MS) return null;
+    return v;
+  } catch (_) { return null; }
+}
+function writeResume(channel, itemId, t) {
+  try {
+    localStorage.setItem(resumeKey(channel), JSON.stringify({ itemId, t, ts: Date.now() }));
+  } catch (_) {}
+}
+function clearResume(channel) {
+  try { localStorage.removeItem(resumeKey(channel)); } catch (_) {}
+}
+
 function chanStep(dir) {
   const chans = state.guide.channels;
   if (!chans.length) { go('guide'); return; }
   const idx = chans.findIndex(c => c.number === state.player.channel);
   const next = chans[((idx >= 0 ? idx : 0) + dir + chans.length) % chans.length];
+  // Save the outgoing channel's position before switching away.
+  const outVid = document.getElementById('video');
+  if (outVid && state.player.channel) {
+    const t = Math.floor(outVid.currentTime || 0);
+    const itemId = state.player.lastItemId;
+    if (t > 1 && itemId) writeResume(state.player.channel, itemId, t);
+  }
   state.player.channel = next.number;
   state.guide.sel = chans.indexOf(next);
 
