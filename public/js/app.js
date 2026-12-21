@@ -218,7 +218,29 @@ async function showPlayer() {
     if (name === 'menu') return go('menu');
     if (name === 'chup') return chanStep(+1);
     if (name === 'chdown') return chanStep(-1);
+    if (name === 'fullscreen') return toggleFullscreen();
   });
+
+  function toggleFullscreen() {
+    const d = document;
+    const el = d.documentElement;
+    const inFs = d.fullscreenElement || d.webkitFullscreenElement;
+    if (inFs) {
+      (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    } else if (el.requestFullscreen) {
+      el.requestFullscreen().catch(() => {
+        // iOS Safari on iPhone only lets <video> go fullscreen, not the page.
+        const v = document.getElementById('video');
+        if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+      });
+    } else if (el.webkitRequestFullscreen) {
+      el.webkitRequestFullscreen();
+    } else {
+      // iPhone Safari fallback: native video fullscreen.
+      const v = document.getElementById('video');
+      if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+    }
+  }
 
   let currentItemId = null;
   let currentExpiresAt = 0;

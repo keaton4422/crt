@@ -577,6 +577,12 @@ body[data-screen="boot"] .pad { display: none; }
   font-size: 11px;
 }
 
+.player-controls .pc-full {
+  top: 14px; right: 14px;
+  padding: 6px 12px;
+  font-size: 11px;
+}
+
 /* Mobile: a bit bigger tap targets. */
 @media (max-width: 820px) {
   .player-controls .pc-ch   { width: 64px; height: 64px; }
