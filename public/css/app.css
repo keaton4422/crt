@@ -497,20 +497,24 @@ body[data-screen="boot"] .pad { display: none; }
   position: absolute;
   pointer-events: auto;
   font: inherit;
-  color: var(--bug);
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid var(--rule);
+  color: #fff;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 10px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   cursor: pointer;
   user-select: none;
   letter-spacing: 1px;
-  opacity: 0.55;
+  opacity: 0.9;
   transition: opacity .2s ease, background .2s ease, transform .1s ease;
   -webkit-tap-highlight-color: transparent;
 }
 .player-controls .pc:hover,
-.player-controls .pc:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.6); }
+.player-controls .pc:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.88); }
 .player-controls .pc:active { transform: scale(0.95); }
 
 /* Channel stepper on the right edge, stacked. */
@@ -564,19 +568,35 @@ body[data-screen="boot"] .pad { display: none; }
 
 /* Shared chip style — used by the player top band and the guide header. */
 .chip {
-  background: rgba(0, 0, 0, 0.45);
-  border: 1.5px solid var(--fg);
-  color: var(--fg);
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  color: #fff;
   font: 700 11px/1 var(--mono);
   letter-spacing: 0.08em;
   padding: 6px 12px;
   border-radius: 4px;
-  opacity: 0.85;
+  opacity: 1;
   cursor: pointer;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+  -webkit-tap-highlight-color: transparent;
 }
 .chip:hover,
-.chip:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.6); }
+.chip:focus-visible { background: rgba(0, 0, 0, 0.88); }
 .chip:active { transform: scale(0.95); }
+/* In the guide header (opaque CRT background behind it), the chip can
+   drop the heavy backdrop so it blends with the theme. */
+.guide-subhead .chip {
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+  border-color: var(--fg);
+  color: var(--fg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 
 /* Fullscreen-not-supported toast. Short, centred bottom banner. */
 .crt-toast {
