@@ -1,0 +1,14 @@
+{
+  "id": "com.gibb.crt",
+  "version": "1.0.0",
+  "vendor": "Gibb",
+  "type": "web",
+  "main": "index.html",
+  "title": "CRT",
+  "icon": "icon.png",
+  "largeIcon": "icon-large.png",
+  "iconColor": "#1b2f55",
+  "bgColor": "#000000",
+  "disableBackHistoryAPI": true,
+  "accessibility": { "supportsAudioGuidance": false }
+}
