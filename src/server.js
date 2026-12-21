@@ -33,9 +33,19 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
+  // script-src lets Cloudflare's own injections through: the anti-bot inline
+  // snippet CF appends to the body, and the cdn-cgi/cloudflareinsights scripts
+  // it fetches. Without these the page renders blank on some mobile browsers
+  // because the CF challenge iframe can't complete. frame-src allows the tiny
+  // hidden iframe the snippet uses.
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; " +
-    "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; " +
+    "default-src 'self'; " +
+    "img-src 'self' blob: data:; " +
+    "media-src 'self' blob:; " +
+    "style-src 'self' 'unsafe-inline'; " +
+    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com; " +
+    "connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com; " +
+    "frame-src 'self' https://challenges.cloudflare.com; " +
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   // HTML and JS/CSS/HTML of the shell: never cache. Phones hung on to an old
   // app.js across the no-login refactor and wedged on gone endpoints, so we
