@@ -160,14 +160,33 @@ app.get('/api/channel/:n/now', async (req, res) => {
   }
 });
 
+// Fetch from Jellyfin, re-authenticating once on a 401 so an expired service
+// token doesn't kill a long watch. `rebuild(freshToken)` recomputes the
+// target URL with the new api_key — the original URL has the stale token
+// baked into its query string, so a plain retry would just 401 again.
+async function upstreamFetchWithReauth(target, headers, signal, rebuild) {
+  let r = await fetch(target, { headers, signal });
+  if (r.status === 401) {
+    try { r.body && r.body.cancel && r.body.cancel(); } catch (_) {}
+    invalidateUser(service.user && service.user.Id);
+    service = { token: null, user: null, authInFlight: null };
+    await ensureService();
+    const retryTarget = rebuild(service.token);
+    r = await fetch(retryTarget, { headers, signal });
+  }
+  return r;
+}
+
 // Pipe a Jellyfin upstream response into our client response, preserving
 // Range/Content-* headers and swallowing abort errors so a channel change
 // doesn't crash the server.
-async function pipeUpstream(req, res, target, ac) {
+async function pipeUpstream(req, res, target, ac, rebuild) {
   const headers = {};
   if (req.headers.range) headers.range = req.headers.range;
   if (req.headers['user-agent']) headers['user-agent'] = req.headers['user-agent'];
-  const upstream = await fetch(target, { headers, signal: ac.signal });
+  const upstream = rebuild
+    ? await upstreamFetchWithReauth(target, headers, ac.signal, rebuild)
+    : await fetch(target, { headers, signal: ac.signal });
   ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control']
     .forEach(h => { const v = upstream.headers.get(h); if (v) res.setHeader(h, v); });
   res.status(upstream.status);
@@ -190,7 +209,8 @@ app.get('/stream/:itemId', async (req, res) => {
   try {
     await ensureService();
     const target = jf.streamUrl(req.params.itemId, service.token, start, isAudio);
-    await pipeUpstream(req, res, target, ac);
+    const rebuild = (tok) => jf.streamUrl(req.params.itemId, tok, start, isAudio);
+    await pipeUpstream(req, res, target, ac, rebuild);
   } catch (e) {
     if (e && (e.name === 'AbortError' || e.code === 'ABORT_ERR')) return;
     if (!res.headersSent) res.status(502);
@@ -211,10 +231,11 @@ app.get('/stream/:itemId/*', async (req, res) => {
   req.on('close', onClose);
   try {
     await ensureService();
-    let target;
+    let target, rebuild;
     if (subpath === 'main.m3u8' || subpath === 'master.m3u8') {
       const start = Math.max(0, Number(req.query.t) || 0);
       target = jf.streamHlsManifestUrl(req.params.itemId, service.token, start);
+      rebuild = (tok) => jf.streamHlsManifestUrl(req.params.itemId, tok, start);
     } else {
       // Segment request: Jellyfin treats StartTimeTicks as a manifest-only
       // parameter and errors with "StartTimeTicks is not allowed" when it
@@ -224,9 +245,11 @@ app.get('/stream/:itemId/*', async (req, res) => {
       const qs = new URLSearchParams(req.query);
       qs.delete('t');
       qs.delete('StartTimeTicks');
-      target = jf.proxyVideoUrl(req.params.itemId, subpath, qs.toString(), service.token);
+      const qsStr = qs.toString();
+      target = jf.proxyVideoUrl(req.params.itemId, subpath, qsStr, service.token);
+      rebuild = (tok) => jf.proxyVideoUrl(req.params.itemId, subpath, qsStr, tok);
     }
-    await pipeUpstream(req, res, target, ac);
+    await pipeUpstream(req, res, target, ac, rebuild);
   } catch (e) {
     if (e && (e.name === 'AbortError' || e.code === 'ABORT_ERR')) return;
     if (!res.headersSent) res.status(502);
